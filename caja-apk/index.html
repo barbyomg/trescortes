@@ -1,5 +1,5 @@
 <!doctype html>
-<!--caja-apk:20261202-0956-->
+<!--caja-apk:20261202-1022-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -342,7 +342,7 @@ function escTxt(p) {
   return e ? "Desde " + (p.unidad === "u" ? e.desde + " u" : fkg(e.desde)) + ": " + money(e.precio) : "";
 }
 function prodList() {
-  return Object.keys(cat.productos).map((id) => Object.assign({}, cat.productos[id], { id })).filter((p) => p.activo !== !1).sort((a, b) => catIdx(a.cat) - catIdx(b.cat) || String(a.nombre).localeCompare(b.nombre));
+  return Object.keys(cat.productos).map((id) => Object.assign({}, cat.productos[id], { id })).filter((p) => p.activo !== !1 && p.cat !== "Insumos").sort((a, b) => catIdx(a.cat) - catIdx(b.cat) || String(a.nombre).localeCompare(b.nombre));
 }
 function letras() {
   return cfg().condicion === "RI" ? ["B", "A"] : ["C"];

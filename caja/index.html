@@ -297,7 +297,7 @@ function escala(p){const e=p&&p.escala;return e&&+e.desde>0&&+e.precio>0&&+e.pre
 function precioPara(p,cant){const e=escala(p);return e&&cant>=e.desde-0.001?e.precio:precioEf(p)}
 function deImporte(p,imp){const e=escala(p);if(e&&imp/e.precio>=e.desde-0.001)return {cant:r3(imp/e.precio),precio:e.precio,esc:true};const pr=precioEf(p);return {cant:r3(imp/pr),precio:pr,esc:false}}
 function escTxt(p){const e=escala(p);return e?'Desde '+(p.unidad==='u'?e.desde+' u':fkg(e.desde))+': '+money(e.precio):''}
-function prodList(){return Object.keys(cat.productos).map(id=>Object.assign({},cat.productos[id],{id})).filter(p=>p.activo!==false).sort((a,b)=>(catIdx(a.cat)-catIdx(b.cat))||String(a.nombre).localeCompare(b.nombre))}
+function prodList(){return Object.keys(cat.productos).map(id=>Object.assign({},cat.productos[id],{id})).filter(p=>p.activo!==false&&p.cat!=='Insumos').sort((a,b)=>(catIdx(a.cat)-catIdx(b.cat))||String(a.nombre).localeCompare(b.nombre))}
 function letras(){return cfg().condicion==='RI'?['B','A']:['C']}
 
 /* ---------- Servidor (sin librerías: REST de Supabase) ---------- */
