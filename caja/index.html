@@ -338,6 +338,12 @@ async function loadCatalog(){
     const config={},clientes={};(docs||[]).forEach(d=>{if(d.col==='config')config[d.id]=d.data;else clientes[d.id]=d.data});
     Object.keys(clientesPend).forEach(id=>{if(!clientes[id])clientes[id]={nombre:clientesPend[id].nombre,tel:clientesPend[id].tel||'',pend:true}});
     let fijos=cat.fijos||[];try{fijos=await api.rpc('gastos_fijos_caja')||[]}catch(e){}
+    /* Gastos corregidos o borrados por el dueño en el panel: se actualizan acá para que el cierre dé bien */
+    try{const desde=Date.now()-3*864e5,ids=Object.keys(gastos).filter(id=>gastos[id].sync==='ok'&&gastos[id].ts>=desde);
+      if(ids.length){const rs=await api.rpc('gastos_caja_sync',{p_caja:String(caja.num),p_desde:desde});if(!rs||rs.ok!==true||typeof rs.gastos!=='object')throw 0;const srv=rs.gastos;let cambio=false;
+        ids.forEach(id=>{const g=gastos[id],x=srv[id];if(!x){delete gastos[id];cambio=true;return}
+          if(+x.monto!==g.monto||(x.medio&&x.medio!==g.medio)||(x.descripcion&&x.descripcion!==g.desc)){g.monto=+x.monto;if(x.medio)g.medio=x.medio;if(x.descripcion)g.desc=x.descripcion;if(x.factura!=null)g.factura=!!x.factura;cambio=true}});
+        if(cambio){saveGastos();if(!M.open&&(ui.view==='gastos'||ui.view==='cierre'))renderBody()}}}catch(e){}
     cat={productos:prods||{},config,clientes,fijos,ts:Date.now()};LS.set('catalog',cat);
     if(!M.open&&ui.view==='vender')renderBody();
   }catch(e){if(e.status===401){sess=null;LS.set('session',null);render()}}

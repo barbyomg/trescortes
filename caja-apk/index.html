@@ -1,5 +1,5 @@
 <!doctype html>
-<!--caja-apk:20261202-1306-->
+<!--caja-apk:20261202-1346-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -413,6 +413,24 @@ async function loadCatalog() {
       let fijos = cat.fijos || [];
       try {
         fijos = await api.rpc("gastos_fijos_caja") || [];
+      } catch (e) {
+      }
+      try {
+        const desde = Date.now() - 2592e5, ids = Object.keys(gastos).filter((id) => gastos[id].sync === "ok" && gastos[id].ts >= desde);
+        if (ids.length) {
+          const rs = await api.rpc("gastos_caja_sync", { p_caja: String(caja.num), p_desde: desde });
+          if (!rs || rs.ok !== !0 || typeof rs.gastos != "object") throw 0;
+          const srv = rs.gastos;
+          let cambio = !1;
+          ids.forEach((id) => {
+            const g = gastos[id], x = srv[id];
+            if (!x) {
+              delete gastos[id], cambio = !0;
+              return;
+            }
+            (+x.monto !== g.monto || x.medio && x.medio !== g.medio || x.descripcion && x.descripcion !== g.desc) && (g.monto = +x.monto, x.medio && (g.medio = x.medio), x.descripcion && (g.desc = x.descripcion), x.factura != null && (g.factura = !!x.factura), cambio = !0);
+          }), cambio && (saveGastos(), !M.open && (ui.view === "gastos" || ui.view === "cierre") && renderBody());
+        }
       } catch (e) {
       }
       cat = { productos: prods || {}, config, clientes, fijos, ts: Date.now() }, LS.set("catalog", cat), !M.open && ui.view === "vender" && renderBody();
