@@ -144,6 +144,7 @@ label.chk input{width:20px;min-height:0;height:20px;margin:0 10px 0 0;accent-col
 .grid3>button:last-child:nth-child(3n+1){width:calc(100% - 6px)}
 .grid3>button.on{border-color:var(--black);background:var(--black);color:var(--cream);font-weight:600}
 .grid3>button.on .ic{color:var(--cream)}
+.seg4 button{font-size:14px;padding-left:2px;padding-right:2px}
 .seg{display:flex;background:var(--sunk);border-radius:6px;padding:3px}
 .seg button{flex:1;border:0;background:none;border-radius:4px;padding:9px 4px;font:500 15px var(--fd);text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
 .seg button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.14)}
@@ -280,7 +281,9 @@ let outbox=LS.get('outbox',[]);         // ids sin enviar
 let cierres=LS.get('cierres',[]);
 let gastos=LS.get('gastos',{});        // gastos variables cargados en esta caja
 let aperturas=LS.get('aperturas',{});
-let clientesPend=LS.get('clientesPend',{});  // clientes de fiado creados en la caja que falta mandar  // conteo de efectivo al abrir cada día
+let clientesPend=LS.get('clientesPend',{});
+let elabs=LS.get('elabs',{});  // carne usada para milanesas cargada en esta caja
+function saveElabs(){const lim=Date.now()-10*864e5;Object.keys(elabs).forEach(id=>{if(elabs[id].ts<lim&&elabs[id].sync==='ok')delete elabs[id]});LS.set('elabs',elabs)}  // clientes de fiado creados en la caja que falta mandar  // conteo de efectivo al abrir cada día
 let sess=LS.get('session',null);
 const ui={gFact:null,gMedio:'caja',view:'vender',cart:[],cat:'Todos',q:'',medio:'efectivo',mix:null,cliente:'',paga:'',fact:null,doc:'',docNom:'',filtro:'todas'};
 let M={};let online=navigator.onLine;let syncing=false;
@@ -375,8 +378,11 @@ async function sync(){
         outbox=outbox.filter(x=>x!==id);saveVentas();
       }catch(e){if(e.net)break;v.sync='err';v.err=e.message;outbox=outbox.filter(x=>x!==id);saveVentas()}
     }
+    for(const id of Object.keys(elabs)){const e=elabs[id];if(e.sync!=='pend')continue;
+      try{await api.rpc('registrar_elaboracion_caja',{p_elab:{id:e.id,ts:e.ts,destino:e.destino,cortes:e.cortes.map(c=>({pid:c.pid,kg:c.kg})),caja:String(caja.num)}});e.sync='ok';e.err='';saveElabs()}
+      catch(err){if(err.net)break;e.sync='err';e.err=err.message;saveElabs()}}
     for(const id of Object.keys(gastos)){const g=gastos[id];if(g.sync!=='pend')continue;
-      try{await api.rpc('registrar_gasto_caja',{p_gasto:{id:g.id,ts:g.ts,monto:g.monto,desc:g.desc,factura:g.factura,medio:g.medio,caja:String(caja.num),tipo:g.tipo||'gasto',empleado:g.empleado||'',propietario:g.propietario||'',concepto:g.concepto||''}});g.sync='ok';g.err='';saveGastos()}
+      try{await api.rpc('registrar_gasto_caja',{p_gasto:{id:g.id,ts:g.ts,monto:g.monto,desc:g.desc,factura:g.factura,medio:g.medio,caja:String(caja.num),tipo:g.tipo||'gasto',empleado:g.empleado||'',propietario:g.propietario||'',proveedor:g.proveedor||'',concepto:g.concepto||''}});g.sync='ok';g.err='';saveGastos()}
       catch(e){if(e.net)break;g.sync='err';g.err=e.message;saveGastos()}}
     const now=Date.now();
     for(const id of Object.keys(ventas)){const v=ventas[id];
@@ -418,15 +424,15 @@ function renderStatus(){
   const n=$('#net');if(!n)return;
   const p=outbox.length;
   n.innerHTML=!serverOn()?'<i class="dot off"></i>Solo este equipo':online?'<i class="dot"></i>'+(p?p+' por enviar':'En línea')+(sess&&sess.user?' · '+esc(sess.user.email):''):'<i class="dot off"></i>Sin conexión'+(p?', '+p+' por enviar':'');
-  const t=$('#tabs');if(t&&necesitaApertura()){t.innerHTML='';return}if(t){const pend=pendientes();t.innerHTML=[['vender','Vender'],['ventas','Ventas'],['gastos','Gastos'],['cierre','Cierre']].concat(canEdit()?[['productos','Productos']]:[]).map(x=>'<a href="#'+x[0]+'" class="'+(ui.view===x[0]?'on':'')+'">'+x[1]+(x[0]==='ventas'&&pend?'<i>'+pend+'</i>':'')+'</a>').join('')}
+  const t=$('#tabs');if(t&&necesitaApertura()){t.innerHTML='';return}if(t){const pend=pendientes();t.innerHTML=[['vender','Vender'],['ventas','Ventas'],['gastos','Gastos'],['milas','Milanesas'],['cierre','Cierre']].concat(canEdit()?[['productos','Productos']]:[]).map(x=>'<a href="#'+x[0]+'" class="'+(ui.view===x[0]?'on':'')+'">'+x[1]+(x[0]==='ventas'&&pend?'<i>'+pend+'</i>':'')+'</a>').join('')}
 }
 function renderBody(){
   const v=$('#view');if(!v)return;
   if(necesitaApertura()){v.innerHTML=aperturaHtml();const c=$('#cartbar');if(c){c.innerHTML='';c.className=''}const t=$('#tabs');if(t)t.innerHTML='';const f=$('#ap-monto');if(f)setTimeout(()=>f.focus(),50);return}
-  v.innerHTML=ui.view==='gastos'?gastosHtml():ui.view==='ventas'?ventasHtml():ui.view==='cierre'?cierreHtml():ui.view==='productos'?productosHtml():venderHtml();
+  v.innerHTML=ui.view==='milas'?milasHtml():ui.view==='gastos'?gastosHtml():ui.view==='ventas'?ventasHtml():ui.view==='cierre'?cierreHtml():ui.view==='productos'?productosHtml():venderHtml();
   renderCart();renderStatus();
 }
-function route(){const h=location.hash.slice(1);ui.view=['vender','ventas','gastos','cierre','productos'].indexOf(h)>=0?h:'vender';renderBody();window.scrollTo(0,0)}
+function route(){const h=location.hash.slice(1);ui.view=['vender','ventas','gastos','milas','cierre','productos'].indexOf(h)>=0?h:'vender';renderBody();window.scrollTo(0,0)}
 window.addEventListener('hashchange',()=>{closeModal();route()});
 
 function loginHtml(){return '<div class="login-bg"><div class="login"><span class="logo" aria-label="Tres Cortes Carnicería">'+LOGO+'</span><div class="box"><h2>Ingresar a la caja</h2><p class="muted small" style="margin-top:4px">Usá el email y la contraseña que te dio el administrador.</p>'+
@@ -527,6 +533,18 @@ function cliPorNombre(n){const k=normNom(n);return k?Object.keys(cat.clientes).f
 function cliSugHtml(){const q=normNom(ui.cliNom);const l=Object.keys(cat.clientes).map(id=>[id,cat.clientes[id].nombre]).filter(x=>!q||normNom(x[1]).indexOf(q)>=0).sort((a,b)=>String(a[1]).localeCompare(b[1])).slice(0,8);
   const nuevo=q&&!cliPorNombre(ui.cliNom);
   return l.map(x=>'<button class="chip'+(ui.cliente===x[0]?' on':'')+'" data-a="clipick" data-v="'+x[0]+'">'+esc(x[1])+'</button>').join('')+(nuevo?'<span class="small muted" style="align-self:center">Cliente nuevo: se agrega al cobrar</span>':'')}
+/* Milanesas: se registra la carne usada (cortes y kilos). Se edita o borra desde el panel */
+const esMila=p=>/mila/i.test(String(p.nombre||''));
+function milasHtml(){const ps=prodList(),dests=ps.filter(esMila),cortes=ps.filter(p=>['Vacuno','Cerdo','Pollo'].indexOf(p.cat)>=0&&!esMila(p));
+  if(!ui.mRows)ui.mRows=[{pid:'',kg:''}];if(!ui.mDest||!cat.productos[ui.mDest])ui.mDest=dests.length?dests[0].id:'';
+  const hoy=ymd(),lst=Object.keys(elabs).map(id=>elabs[id]).filter(e=>ymd(new Date(e.ts))===hoy).sort((a,b)=>b.ts-a.ts);
+  const st=e=>e.sync==='ok'?'':e.sync==='err'?'<span class="neg">No se pudo enviar</span>':'<span class="muted">Sin enviar</span>';
+  if(!dests.length)return '<div class="box"><p>No hay productos de milanesa cargados. Pedile al dueño que cree "Milanesas de carne", "de pollo" o "de cerdo" en el panel.</p></div>';
+  return '<div class="box"><div class="lbl" style="margin-top:0">Carne usada para</div><div class="chips">'+dests.map(p=>'<button class="chip'+(ui.mDest===p.id?' on':'')+'" data-a="mdest" data-v="'+p.id+'">'+esc(p.nombre)+'</button>').join('')+'</div>'+
+    ui.mRows.map((r,k)=>'<div style="display:flex;gap:8px;align-items:flex-end;margin-top:8px"><label class="f" style="flex:2;margin:0"><span>'+(k?'':'Corte')+'</span><select class="mcorte" data-k="'+k+'"><option value="">Elegí el corte</option>'+['Vacuno','Cerdo','Pollo'].map(c=>{const g=cortes.filter(p=>p.cat===c);return g.length?'<optgroup label="'+c+'">'+g.map(p=>'<option value="'+p.id+'"'+(r.pid===p.id?' selected':'')+'>'+esc(p.nombre)+'</option>').join('')+'</optgroup>':''}).join('')+'</select></label><label class="f" style="flex:1;margin:0"><span>'+(k?'':'Kilos')+'</span><input class="mkg" data-k="'+k+'" type="number" inputmode="decimal" step="0.001" min="0" placeholder="0" value="'+esc(r.kg)+'"></label>'+(ui.mRows.length>1?'<button class="btn ghost sm" data-a="mrm" data-k="'+k+'" aria-label="Quitar">×</button>':'')+'</div>').join('')+
+    '<button class="chip" data-a="madd" style="margin-top:10px">+ Otro corte</button><div class="kv" style="margin-top:10px"><span>Total</span><b class="num" id="mtot">'+qty(r3(ui.mRows.reduce((s,r)=>s+num(r.kg),0)),'kg')+'</b></div>'+
+    '<button class="btn pri big" style="margin-top:12px" data-a="msave">Guardar carne usada</button></div>'+
+    '<div class="lbl">Cargado hoy</div>'+(lst.length?'<div class="box">'+lst.map(e=>'<div class="kv"><span>'+hhmm(e.ts)+' · '+esc((cat.productos[e.destino]||{}).nombre||'')+'<br><small class="muted">'+e.cortes.map(c=>esc(c.nombre)+' '+qty(c.kg,'kg')).join(' · ')+' '+st(e)+(e.err?' '+esc(e.err):'')+'</small></span><b class="num">'+qty(e.kg,'kg')+'</b></div>').join('')+'</div>':'<div class="empty">Todavía no se cargó carne para milanesas hoy.</div>')}
 function mixSum(){return (ui.mix||[]).reduce((s,x)=>s+num(x.monto),0)}
 function mixTxt(t){const d=Math.round(mixSum()-t);if(d<0)return '<span class="neg">Faltan '+money(-d)+'</span>';if(d===0)return '<span class="pos">Completo</span>';
   const ef=(ui.mix||[]).find(x=>x.medio==='efectivo');return ef&&num(ef.monto)>=d?'Vuelto <b>'+money(d)+'</b> del efectivo':'<span class="neg">Sobran '+money(d)+'</span>'}
@@ -625,13 +643,14 @@ function ventaModal(id){
 const G_SUG=['Bolsas','Limpieza','Hielo','Flete','Carbón','Papel','Reparación','Comida'];
 /* Tipos especiales de gasto: sueldos (a qué empleado) y alquiler (a quién) */
 const G_TIPOS={sueldo:{campo:'empleado',lbl:'Empleado',ph:'Nombre y apellido',err:'Escribí el nombre del empleado.',conc:['Sueldo','Adelanto','Aguinaldo','Horas extra','Vacaciones'],btn:'Guardar pago de sueldo',fact:false,t:'Sueldo'},
+  mercaderia:{campo:'proveedor',lbl:'Proveedor',ph:'Ej: granja, almacén, distribuidora',err:'Escribí el proveedor.',conc:['Huevos','Pan rallado','Condimentos','Bolsas y bandejas','Otro'],btn:'Guardar compra de mercadería',fact:true,t:'Mercadería'},
   alquiler:{campo:'propietario',lbl:'A quién se le pagó',ph:'Dueño o inmobiliaria',err:'Escribí a quién se le pagó.',conc:['Alquiler','Expensas','Depósito','Ajuste'],btn:'Guardar pago de alquiler',fact:true,t:'Alquiler'}};
 function nombresConocidos(tipo){const T=G_TIPOS[tipo],s={};Object.keys(gastos).forEach(id=>{const g=gastos[id];if(g.tipo===tipo&&g[T.campo])s[g[T.campo]]=1});return Object.keys(s).sort()}
 function gastosHtml(){
   const hoy=ymd(),lst=Object.keys(gastos).map(id=>gastos[id]).sort((a,b)=>b.ts-a.ts),dHoy=lst.filter(g=>ymd(new Date(g.ts))===hoy),tHoy=dHoy.reduce((s,g)=>s+g.monto,0);
   const st=g=>g.sync==='ok'?'<span class="b ok">Enviado</span>':g.sync==='err'?'<span class="b bad">Error</span>':g.sync==='local'?'':'<span class="b warn">Por enviar</span>';
   const tp=G_TIPOS[ui.gTipo]?ui.gTipo:'gasto',T=G_TIPOS[tp],su=!!T,emps=su?nombresConocidos(tp):[],cc=su?(T.conc.indexOf(ui.gConc)>=0?ui.gConc:T.conc[0]):'';
-  return '<div class="box"><div class="seg" style="margin-bottom:10px">'+[['gasto','Gasto'],['sueldo','Sueldo'],['alquiler','Alquiler']].map(x=>'<button class="'+(tp===x[0]?'on':'')+'" data-a="gtipo" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>'+
+  return '<div class="box"><div class="seg seg4" style="margin-bottom:10px">'+[['gasto','Gasto'],['mercaderia','Mercadería'],['sueldo','Sueldo'],['alquiler','Alquiler']].map(x=>'<button class="'+(tp===x[0]?'on':'')+'" data-a="gtipo" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>'+
     '<label class="f"><span>Monto</span><input id="g-monto" type="number" inputmode="decimal" min="0" step="1" placeholder="0" style="font-size:22px;text-align:right"></label>'+
     (su?'<label class="f"><span>'+T.lbl+'</span><input id="g-emp" maxlength="60" placeholder="'+T.ph+'" value="'+esc(ui.gEmp||'')+'"></label>'+
       (emps.length?'<div class="chips">'+emps.map(n=>'<button class="chip'+(ui.gEmp===n?' on':'')+'" data-a="gemp" data-v="'+esc(n)+'">'+esc(n)+'</button>').join('')+'</div>':'')+
@@ -640,10 +659,10 @@ function gastosHtml(){
     :'<label class="f"><span>Descripción del gasto</span><input id="g-desc" maxlength="120" placeholder="Ej: bolsas, limpieza, flete"></label>'+
     '<div class="chips">'+G_SUG.map(t=>'<button class="chip" data-a="gsug" data-v="'+t+'">'+t+'</button>').join('')+'</div>'+
     '<div class="lbl">¿Tiene factura o ticket?</div><div class="seg" id="g-fact"><button class="'+(ui.gFact===true?'on':'')+'" data-a="gfact" data-v="1">Sí, con factura</button><button class="'+(ui.gFact===false?'on':'')+'" data-a="gfact" data-v="0">Sin factura</button></div>')+
-    '<div class="lbl">Se pagó con</div><div class="seg" id="g-medio"><button class="'+(ui.gMedio==='caja'?'on':'')+'" data-a="gmedio" data-v="caja">Efectivo de la caja</button><button class="'+(ui.gMedio==='otro'?'on':'')+'" data-a="gmedio" data-v="otro">Otro medio</button></div>'+
+    '<div class="lbl">Se pagó con</div><div class="seg" id="g-medio"><button class="'+(ui.gMedio==='caja'?'on':'')+'" data-a="gmedio" data-v="caja">Efectivo de la caja</button><button class="'+(ui.gMedio==='transferencia'?'on':'')+'" data-a="gmedio" data-v="transferencia">Transferencia</button></div>'+
     '<button class="btn pri big" style="margin-top:14px" data-a="gsave">'+(su?T.btn:'Guardar gasto')+'</button></div>'+
     '<div class="lbl">Gastos de hoy: '+money(tHoy)+'</div>'+
-    (lst.length?'<div class="box">'+lst.slice(0,40).map(g=>'<div class="kv"><span>'+hhmm(g.ts)+(ymd(new Date(g.ts))!==hoy?' '+fdc(ymd(new Date(g.ts))):'')+' · '+esc(g.desc)+'<br><small class="muted">'+(G_TIPOS[g.tipo]?G_TIPOS[g.tipo].t+(G_TIPOS[g.tipo].fact?(g.factura?', con factura':', sin factura'):''):g.factura?'Con factura':'Sin factura')+' · '+(g.medio==='caja'?'Efectivo de caja':'Otro medio')+' '+st(g)+(g.err?' '+esc(g.err):'')+'</small></span><b class="num">'+money(g.monto)+(g.sync!=='ok'?' <button class="btn ghost sm" data-a="gdel" data-id="'+g.id+'" aria-label="Borrar">×</button>':'')+'</b></div>').join('')+'</div>':'<div class="empty">Todavía no cargaste gastos.</div>');
+    (lst.length?'<div class="box">'+lst.slice(0,40).map(g=>'<div class="kv"><span>'+hhmm(g.ts)+(ymd(new Date(g.ts))!==hoy?' '+fdc(ymd(new Date(g.ts))):'')+' · '+esc(g.desc)+'<br><small class="muted">'+(G_TIPOS[g.tipo]?G_TIPOS[g.tipo].t+(G_TIPOS[g.tipo].fact?(g.factura?', con factura':', sin factura'):''):g.factura?'Con factura':'Sin factura')+' · '+(g.medio==='caja'?'Efectivo de caja':g.medio==='transferencia'?'Transferencia':'Otro medio')+' '+st(g)+(g.err?' '+esc(g.err):'')+'</small></span><b class="num">'+money(g.monto)+(g.sync!=='ok'?' <button class="btn ghost sm" data-a="gdel" data-id="'+g.id+'" aria-label="Borrar">×</button>':'')+'</b></div>').join('')+'</div>':'<div class="empty">Todavía no cargaste gastos.</div>');
 }
 
 /* ---------- Cierre de turno ---------- */
@@ -832,6 +851,14 @@ const ACT={
       g={id:'g'+caja.num+'-'+uid(),ts:Date.now(),monto:m,desc:d,factura:ui.gFact,medio:ui.gMedio,sync:serverOn()?'pend':'local'}}
     gastos[g.id]=g;saveGastos();ui.gFact=null;ui.gMedio='caja';ui.gEmp='';ui.gConc='';toast((T?'Pago a '+(g.empleado||g.propietario):'Gasto')+' guardado: '+money(m)+'.');renderBody();sync()},
   clipick:el=>{ui.cliente=el.dataset.v;ui.cliNom=(cat.clientes[ui.cliente]||{}).nombre||'';const i=$('#cli-nom');if(i)i.value=ui.cliNom;const s=$('#cli-sug');if(s)s.innerHTML=cliSugHtml()},
+  mdest:el=>{ui.mDest=el.dataset.v;document.querySelectorAll('[data-a=mdest]').forEach(b=>b.classList.toggle('on',b===el))},
+  madd:()=>{ui.mRows.push({pid:'',kg:''});renderBody()},
+  mrm:el=>{ui.mRows.splice(+el.dataset.k,1);renderBody()},
+  msave:()=>{const d=cat.productos[ui.mDest];if(!d){toast('Elegí para qué milanesa es.');return}
+    const cs=ui.mRows.filter(r=>r.pid&&num(r.kg)>0).map(r=>({pid:r.pid,nombre:(cat.productos[r.pid]||{}).nombre||'',kg:r3(num(r.kg))}));
+    if(!cs.length){toast('Elegí el corte y cargá los kilos.');return}if(ui.mRows.some(r=>r.pid&&!(num(r.kg)>0))||ui.mRows.some(r=>!r.pid&&num(r.kg)>0)){toast('Revisá: hay un corte sin kilos o kilos sin corte.');return}
+    const e={id:'e'+caja.num+'-'+uid(),ts:Date.now(),destino:ui.mDest,cortes:cs,kg:r3(cs.reduce((s,c)=>s+c.kg,0)),sync:serverOn()?'pend':'local'};
+    elabs[e.id]=e;saveElabs();ui.mRows=[{pid:'',kg:''}];toast('Guardado: '+qty(e.kg,'kg')+' para '+d.nombre+'.');renderBody();sync()},
   gtipo:el=>{const mv=($('#g-monto')||{}).value;if(ui.gTipo!==el.dataset.v){ui.gEmp='';ui.gConc='';ui.gFact=null}ui.gTipo=el.dataset.v;renderBody();const i=$('#g-monto');if(i&&mv)i.value=mv},
   gemp:el=>{ui.gEmp=el.dataset.v;const i=$('#g-emp');if(i)i.value=el.dataset.v;document.querySelectorAll('[data-a=gemp]').forEach(b=>b.classList.toggle('on',b.dataset.v===el.dataset.v))},
   gconc:el=>{ui.gConc=el.dataset.v;document.querySelectorAll('[data-a=gconc]').forEach(b=>b.classList.toggle('on',b===el))},
@@ -1004,10 +1031,12 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!
 document.addEventListener('input',e=>{const t=e.target;
   if(t.id==='q'){ui.q=t.value;if(/^\d{8,}$/.test(t.value))return;refreshTiles()}
   if(t.id==='g-emp'){ui.gEmp=t.value;return}
+  if(t.classList&&t.classList.contains('mkg')&&ui.mRows){const r=ui.mRows[+t.dataset.k];if(r)r.kg=t.value;const m=$('#mtot');if(m)m.textContent=qty(r3(ui.mRows.reduce((s,r)=>s+num(r.kg),0)),'kg');return}
   if(t.id==='cli-nom'){ui.cliNom=t.value;const id=cliPorNombre(t.value);ui.cliente=id;const s=$('#cli-sug');if(s)s.innerHTML=cliSugHtml();return}
   if(t.classList&&t.classList.contains('mixm')&&ui.mix){const x=ui.mix[+t.dataset.k];if(x)x.monto=t.value;const st=$('#mixst');if(st)st.innerHTML=mixTxt(cartTotal());return}
   if(t.id==='paga'){ui.paga=t.value;const v=$('#vuelto');if(v)v.innerHTML=vueltoTxt(cartTotal(),num(t.value))}});
-document.addEventListener('change',e=>{if(e.target.id==='cli')ui.cliente=e.target.value});
+document.addEventListener('change',e=>{if(e.target.id==='cli')ui.cliente=e.target.value;
+  if(e.target.classList&&e.target.classList.contains('mcorte')&&ui.mRows){const r=ui.mRows[+e.target.dataset.k];if(r)r.pid=e.target.value}});
 document.addEventListener('keydown',e=>{
   const t=e.target;
   if(M.qty){if(/^[0-9]$/.test(e.key)){e.preventDefault();keyIn(e.key);return}if(e.key===','||e.key==='.'){e.preventDefault();keyIn(',');return}if(e.key==='Backspace'){e.preventDefault();keyIn('back');return}if(e.key==='Enter'){e.preventDefault();qAdd();return}}
