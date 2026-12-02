@@ -659,6 +659,15 @@ const cartTotal=()=>ui.cart.reduce((s,i)=>s+Math.round(i.cant*i.precio),0);
 function allTickets(){const out=[];for(const d of Object.values(S.ventas))for(const [id,t] of Object.entries(d.tickets||{}))out.push({...t,id,fecha:d.fecha});return out}
 function ticketsRange(a,b){return allTickets().filter(t=>t.fecha>=a&&t.fecha<=b&&!t.anulado).sort((x,y)=>x.ts-y.ts)}
 const saldo=m=>Object.values(m||{}).reduce((s,x)=>s+(+x.monto||0),0);
+/* Fiados ticket por ticket: los cobros con ref van a su ticket; el resto se aplica a los más viejos */
+const MEDIOS_COBRO=['efectivo','transferencia','mp','qr','debito','credito'];
+function fiadosDe(c){const mv=Object.entries((c&&c.movs)||{}).map(([id,x])=>({...x,id})).sort((a,b)=>a.ts-b.ts);
+  const vs=mv.filter(x=>+x.monto>0).map(x=>({id:x.id,ts:x.ts,fecha:x.fecha,desc:x.desc,monto:+x.monto,pend:+x.monto,medios:[]}));const by={};vs.forEach(v=>by[v.id]=v);
+  const cob=mv.filter(x=>+x.monto<0);const medioDe=x=>x.medio||(MEDIOS_COBRO.find(k=>String(x.desc||'').toLowerCase().includes(String(MEDIOS[k]).toLowerCase()))||'');
+  cob.filter(x=>x.ref&&by[x.ref]).forEach(x=>{const v=by[x.ref];const a=Math.min(v.pend,-x.monto);v.pend-=a;x._r=-x.monto-a;if(a>0)v.medios.push(medioDe(x))});
+  cob.forEach(x=>{let r=x.ref&&by[x.ref]?x._r:-x.monto;for(const v of vs){if(r<=0)break;if(v.pend<=0)continue;const a=Math.min(v.pend,r);v.pend-=a;r-=a;v.medios.push(medioDe(x))}});
+  vs.forEach(v=>{v.pend=Math.round(v.pend);v.medios=[...new Set(v.medios.filter(Boolean))]});return vs}
+function fiadoEstado(v){return v.pend<=0?'<span class="b ok">Pagado'+(v.medios.length?' · '+v.medios.map(k=>MEDIOS[k]||k).join(' + '):'')+'</span>':v.pend<v.monto?'<span class="b warn">Debe '+money(v.pend)+'</span>':'<span class="b bad">No pagó</span>'}
 function movsList(m){return Object.entries(m||{}).map(([id,x])=>({...x,id})).sort((a,b)=>b.ts-a.ts)}
 function gastosFijos(m){return Object.values((S.gastos[m]||{}).items||{}).reduce((s,x)=>s+(+x.monto||0),0)}
 function gastosVar(m){return Object.values((S.gastos[m]||{}).variables||{}).reduce((s,x)=>s+(+x.monto||0),0)}
@@ -906,7 +915,10 @@ VIEWS.cuentas=()=>{
   const list=Object.entries(src).map(([id,x])=>({...x,id,saldo:saldo(x.movs),ult:movsList(x.movs)[0]})).sort((a,b)=>b.saldo-a.saldo||String(a.nombre).localeCompare(b.nombre));
   const tot=list.reduce((s,x)=>s+Math.max(0,x.saldo),0);
   return head+`<div class="strip"><div><span class="sl">${tab==='clientes'?'Total que te deben':'Total que debés'}</span><span class="sv">${money(tot)}</span></div><div><span class="sl">${tab==='clientes'?'Clientes con deuda':'Proveedores con saldo'}</span><span class="sv">${list.filter(x=>x.saldo>0).length}</span></div></div>
-  ${list.length?`<div class="tw" style="margin-top:12px"><table><thead><tr><th>Nombre</th><th>${tab==='clientes'?'Teléfono':'CUIT'}</th><th>Último movimiento</th><th class="n">Saldo</th>${tab==='clientes'?'<th>Límite</th>':''}</tr></thead><tbody>${list.map(x=>`<tr class="click" data-a="vercta" data-t="${tab}" data-id="${x.id}"><td>${esc(x.nombre)}</td><td>${esc(tab==='clientes'?x.tel||'':x.cuit||'')}</td><td>${x.ult?fdc(x.ult.fecha)+', '+esc(x.ult.desc||''):'—'}</td><td class="n">${x.saldo>0?'<strong>'+money(x.saldo)+'</strong>':money(x.saldo)}</td>${tab==='clientes'?`<td>${x.limite?(x.saldo>x.limite?'<span class="b bad">Excedido</span>':money(x.limite)):'—'}</td>`:''}</tr>`).join('')}</tbody></table></div>`:`<div class="box muted" style="margin-top:12px">Sin ${tab} cargados.</div>`}`;
+  ${list.length?`<div class="tw" style="margin-top:12px"><table><thead><tr><th>Nombre</th><th>${tab==='clientes'?'Teléfono':'CUIT'}</th><th>Último movimiento</th><th class="n">Saldo</th>${tab==='clientes'?'<th>Límite</th>':''}</tr></thead><tbody>${list.map(x=>`<tr class="click" data-a="vercta" data-t="${tab}" data-id="${x.id}"><td>${esc(x.nombre)}</td><td>${esc(tab==='clientes'?x.tel||'':x.cuit||'')}</td><td>${x.ult?fdc(x.ult.fecha)+', '+esc(x.ult.desc||''):'—'}</td><td class="n">${x.saldo>0?'<strong>'+money(x.saldo)+'</strong>':money(x.saldo)}</td>${tab==='clientes'?`<td>${x.limite?(x.saldo>x.limite?'<span class="b bad">Excedido</span>':money(x.limite)):'—'}</td>`:''}</tr>`).join('')}</tbody></table></div>`:`<div class="box muted" style="margin-top:12px">Sin ${tab} cargados.</div>`}
+  ${tab==='clientes'?(()=>{const pend=[];Object.entries(S.clientes).forEach(([cid,c])=>fiadosDe(c).forEach(v=>{if(v.pend>0)pend.push({...v,cid,nombre:c.nombre})}));pend.sort((a,b)=>a.ts-b.ts);
+    return `<h3 style="margin-top:22px">Fiados sin pagar</h3><p class="small muted" style="margin-top:-4px">${pend.length?pend.length+' tickets por '+money(pend.reduce((s,v)=>s+v.pend,0))+'. Cuando te paguen, elegí cómo y tocá Cobrar.':'No hay fiados pendientes.'}</p>
+    ${pend.length?`<div class="tw"><table><thead><tr><th>Fecha</th><th>Cliente</th><th>Detalle</th><th class="n">Debe</th><th>Cómo pagó</th><th></th></tr></thead><tbody>${pend.map((v,i)=>`<tr><td>${fdc(v.fecha)}</td><td>${esc(v.nombre)}</td><td>${esc(v.desc||'')}</td><td class="n">${money(v.pend)}${v.pend<v.monto?` <span class="small muted">de ${money(v.monto)}</span>`:''}</td><td><select class="fm" id="fm-${i}" style="min-width:130px">${MEDIOS_COBRO.map(k=>`<option value="${k}">${MEDIOS[k]}</option>`).join('')}</select></td><td><button class="btn sm pri" data-a="cobrarfiado" data-c="${esc(v.cid)}" data-id="${esc(v.id)}" data-i="${i}">Cobrar</button></td></tr>`).join('')}</tbody></table></div>`:''}`})():''}`;
 };
 
 VIEWS.gastos=()=>{
@@ -1324,9 +1336,9 @@ function ctaModal(tab,id){
   <p class="muted" style="margin:-6px 0 8px">${isC?(x.tel?'Tel. '+esc(x.tel):''):(x.cuit?'CUIT '+esc(x.cuit):'')}${isC&&x.limite?' Límite de crédito '+money(x.limite):''}</p>
   <span class="sl">${isC?'Te debe':'Le debés'}</span><div class="big-n">${money(sd)}</div>
   <div style="display:flex;gap:8px;margin:14px 0;flex-wrap:wrap;align-items:flex-end"><label class="f" style="margin:0;flex:1 1 140px"><span>Monto</span><input id="cta-monto" type="number" min="0" step="100" value="${sd>0?Math.round(sd):''}"></label>
-  <label class="f" style="margin:0;flex:1 1 140px"><span>Medio</span><select id="cta-medio">${(isC?['efectivo','transferencia','mp','debito']:['efectivo','transferencia']).map(k=>`<option value="${k}">${MEDIOS[k]}</option>`).join('')}</select></label>
+  <label class="f" style="margin:0;flex:1 1 140px"><span>Medio</span><select id="cta-medio">${(isC?MEDIOS_COBRO:['efectivo','transferencia']).map(k=>`<option value="${k}">${MEDIOS[k]}</option>`).join('')}</select></label>
   <button class="btn pri" data-a="${isC?'cobro':'pagoprov'}">${isC?'Registrar cobro':'Registrar pago'}</button></div>
-  ${mv.length?`<div class="tw"><table><thead><tr><th>Fecha</th><th>Detalle</th><th class="n">Monto</th></tr></thead><tbody>${mv.slice(0,40).map(m=>`<tr><td>${fdc(m.fecha)}</td><td>${esc(m.desc||'')}</td><td class="n ${m.monto<0?'pos-v':''}">${money(m.monto)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Sin movimientos.</p>'}
+  ${mv.length?(()=>{const fe={};if(isC)fiadosDe(x).forEach(v=>fe[v.id]=v);return `<div class="tw"><table><thead><tr><th>Fecha</th><th>Detalle</th><th class="n">Monto</th>${isC?'<th>Estado</th>':''}</tr></thead><tbody>${mv.slice(0,40).map(m=>`<tr><td>${fdc(m.fecha)}</td><td>${esc(m.desc||'')}</td><td class="n ${m.monto<0?'pos-v':''}">${money(m.monto)}</td>${isC?`<td>${fe[m.id]?fiadoEstado(fe[m.id])+(fe[m.id].pend>0?` <button class="btn sm" data-a="cobrarfiado" data-c="${esc(id)}" data-id="${esc(m.id)}" data-modal="1">Cobrar</button>`:''):''}</td>`:''}</tr>`).join('')}</tbody></table></div>`})():'<p class="muted">Sin movimientos.</p>'}
   <div class="md-foot"><button class="btn" data-a="close">Cerrar</button></div>`);
 }
 function bulkModal(){
@@ -1528,11 +1540,17 @@ const ACT={
   ctatab:el=>{ui.ctaTab=el.dataset.v;render()},
   vercta:el=>ctaModal(el.dataset.t,el.dataset.id),
   cobro:()=>{const v=num($('#cta-monto').value);if(v<=0){toast('Cargá el monto cobrado.');return}const medio=$('#cta-medio').value,id=uid(),f=ymd(),ts=Date.now();const c=S.clientes[M.id];
-    save('clientes',M.id,{movs:{[id]:{ts,fecha:f,tipo:'cobro',monto:-v,desc:'Cobro en '+MEDIOS[medio].toLowerCase()}}});
+    save('clientes',M.id,{movs:{[id]:{ts,fecha:f,tipo:'cobro',monto:-v,medio,desc:'Cobro en '+(medio==='qr'?'QR':MEDIOS[medio].toLowerCase())}}});
     save('caja',f,{fecha:f,movs:{[id]:{ts,tipo:'cobro',monto:v,desc:'Cobro a '+c.nombre,medio}}});
     toast('Cobro registrado: '+money(v));ctaModal('clientes',M.id)},
+  cobrarfiado:el=>{const cid=el.dataset.c,c=S.clientes[cid];if(!c)return;const v=fiadosDe(c).find(x=>x.id===el.dataset.id);if(!v||v.pend<=0)return;
+    let medio;if(el.dataset.modal){medio=$('#cta-medio').value}else{const s=$('#fm-'+el.dataset.i);medio=s?s.value:'efectivo'}
+    const id=uid(),f=ymd(),ts=Date.now();
+    save('clientes',cid,{movs:{[id]:{ts,fecha:f,tipo:'cobro',monto:-v.pend,medio,ref:v.id,desc:'Pago de '+(v.desc||'fiado del '+fdc(v.fecha))+' en '+(medio==='qr'?'QR':MEDIOS[medio].toLowerCase())}}});
+    save('caja',f,{fecha:f,movs:{[id]:{ts,tipo:'cobro',monto:v.pend,desc:'Cobro fiado a '+c.nombre,medio}}});
+    toast('Cobrado '+money(v.pend)+' a '+c.nombre+' en '+(medio==='qr'?'QR':MEDIOS[medio].toLowerCase())+'.');if(el.dataset.modal)ctaModal('clientes',cid);else render()},
   pagoprov:()=>{const v=num($('#cta-monto').value);if(v<=0){toast('Cargá el monto pagado.');return}const medio=$('#cta-medio').value,id=uid(),f=ymd(),ts=Date.now();const p=S.proveedores[M.id];
-    save('proveedores',M.id,{movs:{[id]:{ts,fecha:f,tipo:'pago',monto:-v,desc:'Pago en '+MEDIOS[medio].toLowerCase()}}});
+    save('proveedores',M.id,{movs:{[id]:{ts,fecha:f,tipo:'pago',monto:-v,desc:'Pago en '+(medio==='qr'?'QR':MEDIOS[medio].toLowerCase())}}});
     save('caja',f,{fecha:f,movs:{[id]:{ts,tipo:'pago',monto:v,desc:'Pago a '+p.nombre,medio}}});
     toast('Pago registrado: '+money(v));ctaModal('proveedores',M.id)},
   abrircaja:()=>{const v=num($('#apert').value);const d=ui.cajaDia;document.activeElement.blur();save('caja',d,{fecha:d,apertura:v,abierta:Date.now()});toast('Caja abierta con '+money(v))},

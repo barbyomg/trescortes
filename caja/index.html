@@ -279,7 +279,8 @@ let ventas=LS.get('ventas',{});        // ventas de este equipo (últimos días)
 let outbox=LS.get('outbox',[]);         // ids sin enviar
 let cierres=LS.get('cierres',[]);
 let gastos=LS.get('gastos',{});        // gastos variables cargados en esta caja
-let aperturas=LS.get('aperturas',{});  // conteo de efectivo al abrir cada día
+let aperturas=LS.get('aperturas',{});
+let clientesPend=LS.get('clientesPend',{});  // clientes de fiado creados en la caja que falta mandar  // conteo de efectivo al abrir cada día
 let sess=LS.get('session',null);
 const ui={gFact:null,gMedio:'caja',view:'vender',cart:[],cat:'Todos',q:'',medio:'efectivo',mix:null,cliente:'',paga:'',fact:null,doc:'',docNom:'',filtro:'todas'};
 let M={};let online=navigator.onLine;let syncing=false;
@@ -332,6 +333,7 @@ async function loadCatalog(){
     const prods=await api.rpc('productos_venta');
     const docs=await api.req('/rest/v1/docs?select=col,id,data&col=in.(config,clientes)');
     const config={},clientes={};(docs||[]).forEach(d=>{if(d.col==='config')config[d.id]=d.data;else clientes[d.id]=d.data});
+    Object.keys(clientesPend).forEach(id=>{if(!clientes[id])clientes[id]={nombre:clientesPend[id].nombre,tel:clientesPend[id].tel||'',pend:true}});
     cat={productos:prods||{},config,clientes,ts:Date.now()};LS.set('catalog',cat);
     if(!M.open&&ui.view==='vender')renderBody();
   }catch(e){if(e.status===401){sess=null;LS.set('session',null);render()}}
@@ -359,6 +361,13 @@ function repararVentas(){if(!cat||!cat.productos||!Object.keys(cat.productos).le
 async function sync(){
   if(syncing||!serverOn()||!sess)return;syncing=true;repararVentas();
   try{
+    let sinRed=false;
+    for(const id of Object.keys(clientesPend)){const c=clientesPend[id];
+      try{const r=await api.rpc('crear_cliente_caja',{p_cliente:{id:c.id,nombre:c.nombre,tel:c.tel||''}});
+        const nid=(r&&r.id)||id;if(nid!==id){Object.keys(ventas).forEach(k=>{if(ventas[k].cliente===id)ventas[k].cliente=nid});saveVentas();if(ui.cliente===id)ui.cliente=nid;delete cat.clientes[id]}
+        if(cat.clientes[nid])delete cat.clientes[nid].pend;LS.set('catalog',cat);delete clientesPend[id];LS.set('clientesPend',clientesPend)}
+      catch(e){if(e.net){sinRed=true;break}c.err=e.message;LS.set('clientesPend',clientesPend)}}
+    if(sinRed)return;
     for(const id of outbox.slice()){
       const v=ventas[id];if(!v){outbox=outbox.filter(x=>x!==id);continue}
       try{const r=await api.rpc('registrar_venta_caja',{p_venta:payload(v)});
@@ -500,7 +509,9 @@ function openCobro(){
     '<div class="total"><span class="muted">Total</span><b class="num">'+money(t)+'</b></div>'+
     '<div class="lbl" style="display:flex;justify-content:space-between;align-items:center">Forma de pago<button class="chip '+(ui.mix?'on':'')+'" data-a="mix">'+(ui.mix?'✓ ':'')+'Combinar medios</button></div><div class="grid3">'+Object.keys(MEDIOS).map(k=>'<button class="'+((ui.mix?ui.mix.some(x=>x.medio===k):ui.medio===k)?'on':'')+'" data-a="medio" data-v="'+k+'">'+icon(k,20)+MEDIOS[k]+'</button>').join('')+'</div>';
   if(ui.mix){h+=ui.mix.length?'<div class="box" style="margin-top:8px">'+ui.mix.map((x,k)=>'<div class="mixr"><span>'+MEDIOS[x.medio]+'</span><input class="mixm" data-k="'+k+'" type="number" inputmode="decimal" min="0" value="'+esc(x.monto)+'"><button class="chip" data-a="mixresto" data-k="'+k+'">Resto</button></div>').join('')+'<div class="mixst num" id="mixst">'+mixTxt(t)+'</div></div>':'<p class="small muted">Tocá los medios con los que paga y poné cuánto va en cada uno.</p>'}
-  if(ui.mix?ui.mix.some(x=>x.medio==='cc'):ui.medio==='cc')h+='<label class="f" style="margin-top:8px"><span>Cliente</span><select id="cli"><option value="">Elegí un cliente</option>'+cl.map(x=>'<option value="'+x[0]+'" '+(ui.cliente===x[0]?'selected':'')+'>'+esc(x[1].nombre)+'</option>').join('')+'</select></label>';
+  if(ui.mix?ui.mix.some(x=>x.medio==='cc'):ui.medio==='cc'){
+    if(ui.cliente&&cat.clientes[ui.cliente]&&!ui.cliNom)ui.cliNom=cat.clientes[ui.cliente].nombre;
+    h+='<label class="f" style="margin-top:8px"><span>Nombre del cliente</span><input id="cli-nom" maxlength="60" placeholder="Escribí el nombre" autocomplete="off" value="'+esc(ui.cliNom||'')+'"></label><div class="chips" id="cli-sug">'+cliSugHtml()+'</div>'}
   if(!ui.mix&&ui.medio==='efectivo')h+='<div class="lbl">Paga con</div><div class="bills">'+billsFor(t).map(b=>'<button class="chip '+(paga===b?'on':'')+'" data-a="paga" data-v="'+b+'">'+(b===t?'Justo':money(b))+'</button>').join('')+'<input id="paga" type="number" inputmode="decimal" placeholder="Otro" value="'+esc(ui.paga)+'"></div><div class="vuelto num" id="vuelto">'+vueltoTxt(t,paga)+'</div>';
   h+='<div class="lbl">Comprobante</div><div class="seg"><button class="'+(ui.fact==='no'?'on':'')+'" data-a="fact" data-v="no">Solo registrar</button>'+L.map(l=>'<button class="fac '+(ui.fact===l?'on':'')+'" data-a="fact" data-v="'+l+'" '+(canFact?'':'disabled')+'>Factura '+l+'</button>').join('')+'</div>';
   if(!canFact)h+='<p class="small muted">Para facturar, conectá el equipo al servidor desde Ajustes.</p>';
@@ -510,6 +521,12 @@ function openCobro(){
   h+='<div style="margin-top:14px"><button class="btn pri big" data-a="confirmar">'+(ui.fact==='no'?'Registrar':'Facturar')+' '+money(t)+'</button></div>';
   openModal(h);
 }
+/* Fiado: se escribe el nombre; si ya existe se usa ese cliente, si no se crea al cobrar */
+const normNom=n=>String(n||'').trim().replace(/\s+/g,' ').toLowerCase();
+function cliPorNombre(n){const k=normNom(n);return k?Object.keys(cat.clientes).find(id=>normNom(cat.clientes[id].nombre)===k)||'':''}
+function cliSugHtml(){const q=normNom(ui.cliNom);const l=Object.keys(cat.clientes).map(id=>[id,cat.clientes[id].nombre]).filter(x=>!q||normNom(x[1]).indexOf(q)>=0).sort((a,b)=>String(a[1]).localeCompare(b[1])).slice(0,8);
+  const nuevo=q&&!cliPorNombre(ui.cliNom);
+  return l.map(x=>'<button class="chip'+(ui.cliente===x[0]?' on':'')+'" data-a="clipick" data-v="'+x[0]+'">'+esc(x[1])+'</button>').join('')+(nuevo?'<span class="small muted" style="align-self:center">Cliente nuevo: se agrega al cobrar</span>':'')}
 function mixSum(){return (ui.mix||[]).reduce((s,x)=>s+num(x.monto),0)}
 function mixTxt(t){const d=Math.round(mixSum()-t);if(d<0)return '<span class="neg">Faltan '+money(-d)+'</span>';if(d===0)return '<span class="pos">Completo</span>';
   const ef=(ui.mix||[]).find(x=>x.medio==='efectivo');return ef&&num(ef.monto)>=d?'Vuelto <b>'+money(d)+'</b> del efectivo':'<span class="neg">Sobran '+money(d)+'</span>'}
@@ -524,7 +541,10 @@ async function confirmar(){
     if(d>0){const ef=ps.find(x=>x.medio==='efectivo');if(!ef||ef.monto<d){toast('Los montos suman '+money(d)+' más que el total.');return}ef.monto-=d;vueltoMix=d}
     const ok=ps.filter(x=>x.monto>0);if(ok.length===1)medio=ok[0].medio;else{medio='mixto';pagos=ok}}
   const hayCC=pagos?pagos.some(x=>x.medio==='cc'):medio==='cc';
-  if(hayCC&&!ui.cliente){toast('Elegí el cliente del fiado.');return}
+  if(hayCC){const nn=String(ui.cliNom||'').trim().replace(/\s+/g,' ');
+    if(!ui.cliente||normNom((cat.clientes[ui.cliente]||{}).nombre)!==normNom(nn))ui.cliente=cliPorNombre(nn);
+    if(!ui.cliente){if(nn.length<2){toast('Escribí el nombre del cliente del fiado.');const i=$('#cli-nom');if(i)i.focus();return}
+      const nid='cl'+caja.num+'-'+uid();clientesPend[nid]={id:nid,nombre:nn,tel:''};LS.set('clientesPend',clientesPend);cat.clientes[nid]={nombre:nn,tel:'',pend:true};LS.set('catalog',cat);ui.cliente=nid}}
   const docEl=$('#doc');const doc=docEl?docEl.value.replace(/\D/g,''):'';
   if(ui.fact==='A'&&!cuitOk(doc)){toast('El CUIT no es válido. Revisalo.');return}
   if(doc&&ui.fact!=='A'&&!(doc.length===11?cuitOk(doc):doc.length>=7&&doc.length<=8)){toast('El documento no es válido.');return}
@@ -537,7 +557,7 @@ async function confirmar(){
     usuario:sess&&sess.user?sess.user.email:'',sync:serverOn()?'pend':'local',fiscal:{estado:ui.fact==='no'?'no':'pendiente'}};
   const paga=num(ui.paga),vuelto=ui.mix?vueltoMix:v.medio==='efectivo'&&paga>t?paga-t:0;
   ventas[v.id]=v;if(serverOn())outbox.push(v.id);saveVentas();
-  ui.cart=[];ui.paga='';ui.medio='efectivo';ui.mix=null;ui.cliente='';ui.fact=null;ui.doc='';ui.docNom='';
+  ui.cart=[];ui.paga='';ui.medio='efectivo';ui.mix=null;ui.cliente='';ui.cliNom='';ui.fact=null;ui.doc='';ui.docNom='';
   refreshTiles();
   if(v.factura==='no'||!serverOn()){showDone(v,vuelto);if(serverOn())sync();return}
   // Facturar: enviar y pedir CAE antes de imprimir
@@ -811,6 +831,7 @@ const ACT={
       if(ui.gFact===null){toast('Elegí si tiene factura o no.');return}
       g={id:'g'+caja.num+'-'+uid(),ts:Date.now(),monto:m,desc:d,factura:ui.gFact,medio:ui.gMedio,sync:serverOn()?'pend':'local'}}
     gastos[g.id]=g;saveGastos();ui.gFact=null;ui.gMedio='caja';ui.gEmp='';ui.gConc='';toast((T?'Pago a '+(g.empleado||g.propietario):'Gasto')+' guardado: '+money(m)+'.');renderBody();sync()},
+  clipick:el=>{ui.cliente=el.dataset.v;ui.cliNom=(cat.clientes[ui.cliente]||{}).nombre||'';const i=$('#cli-nom');if(i)i.value=ui.cliNom;const s=$('#cli-sug');if(s)s.innerHTML=cliSugHtml()},
   gtipo:el=>{const mv=($('#g-monto')||{}).value;if(ui.gTipo!==el.dataset.v){ui.gEmp='';ui.gConc='';ui.gFact=null}ui.gTipo=el.dataset.v;renderBody();const i=$('#g-monto');if(i&&mv)i.value=mv},
   gemp:el=>{ui.gEmp=el.dataset.v;const i=$('#g-emp');if(i)i.value=el.dataset.v;document.querySelectorAll('[data-a=gemp]').forEach(b=>b.classList.toggle('on',b.dataset.v===el.dataset.v))},
   gconc:el=>{ui.gConc=el.dataset.v;document.querySelectorAll('[data-a=gconc]').forEach(b=>b.classList.toggle('on',b===el))},
@@ -876,7 +897,7 @@ const ACT={
         sess=null;LS.set('session',null);cat={productos:{},config:{},clientes:{},ts:0};LS.set('catalog',cat)}}
     M={};$('#modal').innerHTML='';toast('Guardado.');render()},
 };
-function keepInputs(){document.querySelectorAll('.mixm').forEach(i=>{const x=ui.mix&&ui.mix[+i.dataset.k];if(x)x.monto=i.value});const p=$('#paga'),c=$('#cli'),d=$('#doc'),dn=$('#docnom');if(p)ui.paga=p.value;if(c)ui.cliente=c.value;if(d)ui.doc=d.value;if(dn)ui.docNom=dn.value}
+function keepInputs(){const cn=$('#cli-nom');if(cn)ui.cliNom=cn.value;document.querySelectorAll('.mixm').forEach(i=>{const x=ui.mix&&ui.mix[+i.dataset.k];if(x)x.monto=i.value});const p=$('#paga'),c=$('#cli'),d=$('#doc'),dn=$('#docnom');if(p)ui.paga=p.value;if(c)ui.cliente=c.value;if(d)ui.doc=d.value;if(dn)ui.docNom=dn.value}
 
 /* ---------- Productos y categorías (solo administrador) ---------- */
 function canEdit(){return !serverOn()||!!(sess&&sess.rol==='admin')}
@@ -983,6 +1004,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!
 document.addEventListener('input',e=>{const t=e.target;
   if(t.id==='q'){ui.q=t.value;if(/^\d{8,}$/.test(t.value))return;refreshTiles()}
   if(t.id==='g-emp'){ui.gEmp=t.value;return}
+  if(t.id==='cli-nom'){ui.cliNom=t.value;const id=cliPorNombre(t.value);ui.cliente=id;const s=$('#cli-sug');if(s)s.innerHTML=cliSugHtml();return}
   if(t.classList&&t.classList.contains('mixm')&&ui.mix){const x=ui.mix[+t.dataset.k];if(x)x.monto=t.value;const st=$('#mixst');if(st)st.innerHTML=mixTxt(cartTotal());return}
   if(t.id==='paga'){ui.paga=t.value;const v=$('#vuelto');if(v)v.innerHTML=vueltoTxt(cartTotal(),num(t.value))}});
 document.addEventListener('change',e=>{if(e.target.id==='cli')ui.cliente=e.target.value});
