@@ -1,5 +1,5 @@
 <!doctype html>
-<!--caja-apk:20261202-2255-->
+<!--caja-apk:20261202-2303-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -542,7 +542,7 @@ async function sync() {
         const g = gastos[id];
         if (g.sync === "pend")
           try {
-            await api.rpc("registrar_gasto_caja", { p_gasto: { id: g.id, ts: g.ts, monto: g.monto, desc: g.desc, factura: g.factura, medio: g.medio, caja: String(caja.num), tipo: g.tipo || "gasto", empleado: g.empleado || "", propietario: g.propietario || "", proveedor: g.proveedor || "", concepto: g.concepto || "", fijo: g.fijo || "" } }), g.sync = "ok", g.err = "", saveGastos();
+            await api.rpc("registrar_gasto_caja", { p_gasto: { id: g.id, ts: g.ts, monto: g.monto, desc: g.desc, factura: g.factura, medio: g.medio, caja: String(caja.num), tipo: g.tipo || "gasto", empleado: g.empleado || "", propietario: g.propietario || "", proveedor: g.proveedor || "", concepto: g.concepto || "", fijo: g.fijo || "", insumo: g.insumo || "", cant: g.cant || 0 } }), g.sync = "ok", g.err = "", saveGastos();
           } catch (e) {
             if (e.net) break;
             g.sync = "err", g.err = e.message, saveGastos();
@@ -890,6 +890,17 @@ const G_SUG = ["Bolsas", "Limpieza", "Hielo", "Flete", "Carb\xF3n", "Papel", "Re
 function fijosDe(tipo) {
   return (cat && cat.fijos || []).filter((f) => f.tipo === tipo && f.nombre);
 }
+const plural = (w) => {
+  w = String(w).trim();
+  const l = w.slice(-1).toLowerCase();
+  return /[aeiouáéó]/.test(l) ? w + "s" : /z$/i.test(w) ? w.slice(0, -1) + "ces" : w.replace(/ó(n)$/i, "o$1").replace(/á(n)$/i, "a$1") + "es";
+}, insU = (p) => p.unidad === "u" ? p.ulbl || "unidades" : "kilos";
+function insCantLbl(p) {
+  return +p.compraX > 1 ? "Cantidad de " + esc(plural(p.compraNom || "bulto")) : "Cantidad que vino (" + esc(insU(p)) + ")";
+}
+function insList() {
+  return Object.keys(cat.productos || {}).map((id) => Object.assign({}, cat.productos[id], { id })).filter((p) => p.activo !== !1 && p.cat === "Insumos").sort((a, b) => String(a.nombre).localeCompare(b.nombre));
+}
 function nombresConocidos(tipo) {
   const T = G_TIPOS[tipo], s = {};
   return Object.keys(gastos).forEach((id) => {
@@ -902,7 +913,10 @@ function gastosHtml() {
   return '<div class="box"><div class="seg seg4" style="margin-bottom:10px">' + [["gasto", "Gasto"], ["mercaderia", "Mercader\xEDa"], ["sueldo", "Sueldo"], ["alquiler", "Alquiler"]].map((x) => '<button class="' + (tp === x[0] ? "on" : "") + '" data-a="gtipo" data-v="' + x[0] + '">' + x[1] + "</button>").join("") + '</div><label class="f"><span>Monto</span><input id="g-monto" type="number" inputmode="decimal" min="0" step="1" placeholder="0" style="font-size:22px;text-align:right"></label>' + (su ? '<label class="f"><span>' + T.lbl + '</span><input id="g-emp" maxlength="60" placeholder="' + T.ph + '" value="' + esc(ui.gEmp || "") + '"></label>' + (() => {
     const fs = fijosDe(tp), fn = fs.map((f) => normNom(f.nombre)), otros = emps.filter((n) => fn.indexOf(normNom(n)) < 0);
     return (fs.length ? '<div class="chips">' + fs.map((f) => '<button class="chip' + (ui.gFijo === f.id ? " on" : "") + '" data-a="gfijo" data-v="' + f.id + '">' + esc(f.nombre) + "</button>").join("") + "</div>" + (ui.gFijo ? '<p class="small muted" style="margin:4px 0 0">Solo falta el monto.</p>' : "") : "") + (otros.length ? '<div class="chips">' + otros.map((n) => '<button class="chip' + (!ui.gFijo && ui.gEmp === n ? " on" : "") + '" data-a="gemp" data-v="' + esc(n) + '">' + esc(n) + "</button>").join("") + "</div>" : "");
-  })() + '<div class="lbl">Concepto</div><div class="chips">' + T.conc.map((t) => '<button class="chip' + (cc === t ? " on" : "") + '" data-a="gconc" data-v="' + t + '">' + t + "</button>").join("") + "</div>" + (T.fact ? '<div class="lbl">\xBFTiene factura o recibo?</div><div class="seg" id="g-fact"><button class="' + (ui.gFact === !0 ? "on" : "") + '" data-a="gfact" data-v="1">S\xED, con factura</button><button class="' + (ui.gFact === !1 ? "on" : "") + '" data-a="gfact" data-v="0">Sin factura</button></div>' : "") : '<label class="f"><span>Descripci\xF3n del gasto</span><input id="g-desc" maxlength="120" placeholder="Ej: bolsas, limpieza, flete"></label><div class="chips">' + G_SUG.map((t) => '<button class="chip" data-a="gsug" data-v="' + t + '">' + t + "</button>").join("") + '</div><div class="lbl">\xBFTiene factura o ticket?</div><div class="seg" id="g-fact"><button class="' + (ui.gFact === !0 ? "on" : "") + '" data-a="gfact" data-v="1">S\xED, con factura</button><button class="' + (ui.gFact === !1 ? "on" : "") + '" data-a="gfact" data-v="0">Sin factura</button></div>') + '<div class="lbl">Se pag\xF3 con</div><div class="seg" id="g-medio"><button class="' + (ui.gMedio === "caja" ? "on" : "") + '" data-a="gmedio" data-v="caja">Efectivo de la caja</button><button class="' + (ui.gMedio === "transferencia" ? "on" : "") + '" data-a="gmedio" data-v="transferencia">Transferencia</button></div><button class="btn pri big" style="margin-top:14px" data-a="gsave">' + (su ? T.btn : "Guardar gasto") + '</button></div><div class="lbl">Gastos de hoy: ' + money(tHoy) + "</div>" + (lst.length ? '<div class="box">' + lst.slice(0, 40).map((g) => '<div class="kv"><span>' + hhmm(g.ts) + (ymd(new Date(g.ts)) !== hoy ? " " + fdc(ymd(new Date(g.ts))) : "") + " \xB7 " + esc(g.desc) + '<br><small class="muted">' + (G_TIPOS[g.tipo] ? G_TIPOS[g.tipo].t + (G_TIPOS[g.tipo].fact ? g.factura ? ", con factura" : ", sin factura" : "") : g.factura ? "Con factura" : "Sin factura") + " \xB7 " + (g.medio === "caja" ? "Efectivo de caja" : g.medio === "transferencia" ? "Transferencia" : "Otro medio") + " " + st(g) + (g.err ? " " + esc(g.err) : "") + '</small></span><b class="num">' + money(g.monto) + (g.sync !== "ok" ? ' <button class="btn ghost sm" data-a="gdel" data-id="' + g.id + '" aria-label="Borrar">\xD7</button>' : "") + "</b></div>").join("") + "</div>" : '<div class="empty">Todav\xEDa no cargaste gastos.</div>');
+  })() + (tp === "mercaderia" && insList().length ? (() => {
+    const il = insList(), sel = il.find((x) => x.id === ui.gIns);
+    return '<div class="lbl">\xBFQu\xE9 se compr\xF3?</div><div class="chips">' + il.map((x) => '<button class="chip' + (ui.gIns === x.id ? " on" : "") + '" data-a="gins" data-v="' + x.id + '">' + esc(x.nombre) + "</button>").join("") + '<button class="chip' + (ui.gIns === "otro" ? " on" : "") + '" data-a="gins" data-v="otro">Otra cosa</button></div>' + (sel ? '<label class="f"><span>' + insCantLbl(sel) + '</span><input id="g-cant" type="number" inputmode="decimal" min="0" step="' + (sel.unidad === "u" ? 1 : 0.01) + '" placeholder="0" value="' + esc(ui.gCant || "") + '"></label><p class="small muted" style="margin:4px 0 0">Se suma al stock de ' + esc(sel.nombre) + (+sel.compraX > 1 ? " (" + sel.compraX + " " + esc(insU(sel)) + " por " + esc(sel.compraNom || "bulto") + ")" : "") + " para el recuento.</p>" : "");
+  })() : '<div class="lbl">Concepto</div><div class="chips">' + T.conc.map((t) => '<button class="chip' + (cc === t ? " on" : "") + '" data-a="gconc" data-v="' + t + '">' + t + "</button>").join("") + "</div>") + (T.fact ? '<div class="lbl">\xBFTiene factura o recibo?</div><div class="seg" id="g-fact"><button class="' + (ui.gFact === !0 ? "on" : "") + '" data-a="gfact" data-v="1">S\xED, con factura</button><button class="' + (ui.gFact === !1 ? "on" : "") + '" data-a="gfact" data-v="0">Sin factura</button></div>' : "") : '<label class="f"><span>Descripci\xF3n del gasto</span><input id="g-desc" maxlength="120" placeholder="Ej: bolsas, limpieza, flete"></label><div class="chips">' + G_SUG.map((t) => '<button class="chip" data-a="gsug" data-v="' + t + '">' + t + "</button>").join("") + '</div><div class="lbl">\xBFTiene factura o ticket?</div><div class="seg" id="g-fact"><button class="' + (ui.gFact === !0 ? "on" : "") + '" data-a="gfact" data-v="1">S\xED, con factura</button><button class="' + (ui.gFact === !1 ? "on" : "") + '" data-a="gfact" data-v="0">Sin factura</button></div>') + '<div class="lbl">Se pag\xF3 con</div><div class="seg" id="g-medio"><button class="' + (ui.gMedio === "caja" ? "on" : "") + '" data-a="gmedio" data-v="caja">Efectivo de la caja</button><button class="' + (ui.gMedio === "transferencia" ? "on" : "") + '" data-a="gmedio" data-v="transferencia">Transferencia</button></div><button class="btn pri big" style="margin-top:14px" data-a="gsave">' + (su ? T.btn : "Guardar gasto") + '</button></div><div class="lbl">Gastos de hoy: ' + money(tHoy) + "</div>" + (lst.length ? '<div class="box">' + lst.slice(0, 40).map((g) => '<div class="kv"><span>' + hhmm(g.ts) + (ymd(new Date(g.ts)) !== hoy ? " " + fdc(ymd(new Date(g.ts))) : "") + " \xB7 " + esc(g.desc) + '<br><small class="muted">' + (G_TIPOS[g.tipo] ? G_TIPOS[g.tipo].t + (G_TIPOS[g.tipo].fact ? g.factura ? ", con factura" : ", sin factura" : "") : g.factura ? "Con factura" : "Sin factura") + " \xB7 " + (g.medio === "caja" ? "Efectivo de caja" : g.medio === "transferencia" ? "Transferencia" : "Otro medio") + " " + st(g) + (g.err ? " " + esc(g.err) : "") + '</small></span><b class="num">' + money(g.monto) + (g.sync !== "ok" ? ' <button class="btn ghost sm" data-a="gdel" data-id="' + g.id + '" aria-label="Borrar">\xD7</button>' : "") + "</b></div>").join("") + "</div>" : '<div class="empty">Todav\xEDa no cargaste gastos.</div>');
 }
 function saveAperturas() {
   const lim = ymd(new Date(Date.now() - 3456e6));
@@ -1253,8 +1267,27 @@ const ACT = {
         toast("Eleg\xED si tiene factura o no.");
         return;
       }
-      const c = T.conc.indexOf(ui.gConc) >= 0 ? ui.gConc : T.conc[0], fj = (cat && cat.fijos || []).find((x) => x.id === ui.gFijo && normNom(x.nombre) === normNom(e));
-      g = { id: "g" + caja.num + "-" + uid(), fijo: fj ? fj.id : "", ts: Date.now(), monto: m, desc: normNom(c) === normNom(e) ? c : c + " - " + e, tipo: ui.gTipo, concepto: c, factura: T.fact ? ui.gFact : !1, medio: ui.gMedio, sync: serverOn() ? "pend" : "local" }, g[T.campo] = e;
+      let c = T.conc.indexOf(ui.gConc) >= 0 ? ui.gConc : T.conc[0], ins = null, cant = 0, g0 = "";
+      if (ui.gTipo === "mercaderia" && insList().length) {
+        if (!ui.gIns) {
+          toast("Eleg\xED qu\xE9 se compr\xF3.");
+          return;
+        }
+        if (ui.gIns === "otro") c = "Otro";
+        else {
+          if (ins = insList().find((x) => x.id === ui.gIns), cant = r3(num(($("#g-cant") || {}).value)), ins && +ins.compraX > 1 && (g0 = cant + " " + (ins.compraNom || "bulto"), cant = r3(cant * ins.compraX)), !ins) {
+            toast("Eleg\xED qu\xE9 se compr\xF3.");
+            return;
+          }
+          if (!(cant > 0)) {
+            toast("Carg\xE1 la cantidad que vino."), $("#g-cant").focus();
+            return;
+          }
+          c = ins.nombre;
+        }
+      }
+      const fj = (cat && cat.fijos || []).find((x) => x.id === ui.gFijo && normNom(x.nombre) === normNom(e));
+      g = { id: "g" + caja.num + "-" + uid(), fijo: fj ? fj.id : "", ts: Date.now(), monto: m, desc: normNom(c) === normNom(e) ? c : c + " - " + e, tipo: ui.gTipo, concepto: c, factura: T.fact ? ui.gFact : !1, medio: ui.gMedio, sync: serverOn() ? "pend" : "local" }, g[T.campo] = e, ins && (g.insumo = ins.id, g.cant = cant, g.desc = ins.nombre + " " + (g0 || qty(cant, ins.unidad)) + " - " + e);
     } else {
       const d = $("#g-desc").value.trim();
       if (d.length < 2) {
@@ -1267,7 +1300,7 @@ const ACT = {
       }
       g = { id: "g" + caja.num + "-" + uid(), ts: Date.now(), monto: m, desc: d, factura: ui.gFact, medio: ui.gMedio, sync: serverOn() ? "pend" : "local" };
     }
-    gastos[g.id] = g, saveGastos(), ui.gFact = null, ui.gMedio = "caja", ui.gEmp = "", ui.gFijo = "", ui.gConc = "", toast((T ? "Pago a " + (g.empleado || g.propietario) : "Gasto") + " guardado: " + money(m) + "."), renderBody(), sync();
+    gastos[g.id] = g, saveGastos(), ui.gFact = null, ui.gMedio = "caja", ui.gEmp = "", ui.gFijo = "", ui.gConc = "", ui.gIns = "", ui.gCant = "", toast((T ? (ui.gTipo === "mercaderia" ? "Compra a " : "Pago a ") + (g.empleado || g.propietario || g.proveedor) : "Gasto") + " guardado: " + money(m) + "."), renderBody(), sync();
   },
   clipick: (el) => {
     ui.cliente = el.dataset.v, ui.cliNom = (cat.clientes[ui.cliente] || {}).nombre || "";
@@ -1305,7 +1338,7 @@ const ACT = {
   },
   gtipo: (el) => {
     const mv = ($("#g-monto") || {}).value;
-    ui.gTipo !== el.dataset.v && (ui.gEmp = "", ui.gFijo = "", ui.gConc = "", ui.gFact = null), ui.gTipo = el.dataset.v, renderBody();
+    ui.gTipo !== el.dataset.v && (ui.gEmp = "", ui.gFijo = "", ui.gConc = "", ui.gFact = null, ui.gIns = "", ui.gCant = ""), ui.gTipo = el.dataset.v, renderBody();
     const i = $("#g-monto");
     i && mv && (i.value = mv);
   },
@@ -1321,6 +1354,14 @@ const ACT = {
     ui.gEmp = el.dataset.v, ui.gFijo = "";
     const i = $("#g-emp");
     i && (i.value = el.dataset.v), document.querySelectorAll("[data-a=gemp]").forEach((b) => b.classList.toggle("on", b.dataset.v === el.dataset.v));
+  },
+  gins: (el) => {
+    const mv = ($("#g-monto") || {}).value, e = ($("#g-emp") || {}).value;
+    ui.gEmp = e || ui.gEmp, ui.gIns = el.dataset.v, ui.gCant = "", renderBody();
+    const i = $("#g-monto");
+    i && mv && (i.value = mv);
+    const c = $("#g-cant");
+    c && c.focus();
   },
   gconc: (el) => {
     ui.gConc = el.dataset.v, document.querySelectorAll("[data-a=gconc]").forEach((b) => b.classList.toggle("on", b === el));
