@@ -1398,7 +1398,7 @@ function pagoFields(){return `<div class="g2"><label class="f"><span>Pago</span>
 <label class="chk" style="align-self:end"><input type="checkbox" id="c-fa"> Vino con factura A</label></div>`}
 function mediaResModal(editId,animal){const ed=editId&&S.compras[editId];const A=ed?anim(ed):(animal||ui.animal||'Vacuno');ui.animal=A;const AN=ANIMALES[A]||{t:A.toLowerCase(),T:A,peso:'Peso total (kg)'};
   const vac=prodList().filter(p=>p.cat===A);if(ed)Object.keys(ed.despiece||{}).forEach(pid=>{const p=prod(pid);if(p&&!vac.some(v=>v.id===pid))vac.push(p)});
-  M={metodo:ed&&ed.metodo||'peso',vac:vac.map(p=>p.id),editId:ed?editId:null,animal:A};
+  M={metodo:ed&&ed.metodo||'valor',vac:vac.map(p=>p.id),editId:ed?editId:null,animal:A};
   if(!vac.length){toast('Primero cargá productos en la categoría '+A+' (Stock → Nuevo producto).',4500);return}
   const lastProv=Object.values(S.compras).filter(c=>c.tipo==='media'&&anim(c)===A).sort((a,b)=>b.ts-a.ts)[0];
   openModal(`<h2>${ed?'Editar desposte de '+AN.t:'Desposte'}</h2>${ed?'':`<div class="seg" style="margin:-4px 0 12px">${Object.keys(ANIMALES).map(k=>`<button class="${k===A?'on':''}" data-a="danimal" data-v="${k}">${k}</button>`).join('')}</div>`}${ed?'<p class="small muted" style="margin-top:-6px">Al guardar se corrigen el stock, los costos y la cuenta del proveedor.</p>':''}${provOptions()}
@@ -1414,7 +1414,7 @@ function mediaResModal(editId,animal){const ed=editId&&S.compras[editId];const A
   <div style="margin-top:8px"><label class="f"><span>Archivo de Excel (.xlsx, .xls o .csv)</span><input type="file" id="imp-file" accept=".xlsx,.xls,.csv,.txt"></label>
   <label class="f"><span>O copiá las dos columnas en Excel y pegalas acá</span><textarea id="imp-txt" rows="3" placeholder="vacio&#9;3,86&#10;b.ancho&#9;6,44"></textarea></label>
   <button class="btn sm" data-a="imptxt">Importar lo pegado</button><div id="imp-sin"></div></div></details>
-  <div class="seg two"><button class="on" data-a="dmet" data-v="peso">Costo por peso</button><button data-a="dmet" data-v="valor">Costo por valor</button></div>
+  <div class="seg two"><button class="on" data-a="dmet" data-v="valor">Costo por valor</button><button data-a="dmet" data-v="peso">Costo por peso</button></div>
   <p class="small muted" id="dmet-txt"></p>
   <div class="tw"><table><thead><tr><th>Corte</th><th class="n">Kg</th><th class="n">Rinde</th><th class="n">Costo/kg</th><th class="n">Precio</th><th>Margen</th></tr></thead><tbody>
   ${vac.map(p=>`<tr><td>${esc(p.nombre)}</td><td class="n"><input class="dk" data-pid="${p.id}" type="number" min="0" step="0.1" aria-label="Kilos de ${esc(p.nombre)}"></td><td class="n" id="dr-${p.id}">—</td><td class="n" id="dc-${p.id}">—</td><td class="n">${money(p.precio)}</td><td id="dm-${p.id}">—</td></tr>`).join('')}
@@ -1441,7 +1441,7 @@ function costosMR(total,rows,met){const u=rows.filter(r=>r.kg>0);const kgU=u.red
   return {kgU,out}}
 function calcMR(){
   const d=readMR(),{kgU,out}=costosMR(d.total,d.rows,M.metodo);
-  $('#dmet-txt').textContent=M.metodo==='peso'?'Cada kilo vendible cuesta lo mismo. Muestra qué cortes baratos se venden por debajo del costo.':'El costo se reparte según el precio de venta de cada corte. Todos quedan con el mismo margen; sirve para valuar el stock.';
+  $('#dmet-txt').textContent=M.metodo==='peso'?'Cada kilo vendible cuesta lo mismo. Muestra qué cortes baratos se venden por debajo del costo.':'El costo se reparte según el precio de cada corte: los cortes baratos de rotación (picada, osobuco, paleta) absorben menos costo. Todos quedan con el margen real de la media.';
   d.rows.forEach(r=>{const c=out[r.pid];$('#dr-'+r.pid).textContent=r.kg&&d.kg?pct(r.kg/d.kg):'—';$('#dc-'+r.pid).textContent=c?money(c):'—';$('#dm-'+r.pid).innerHTML=c?margenBadge(margen(r.precio,c)):'—'});
   const resto=d.kg-kgU;const venta=d.rows.reduce((s,r)=>s+r.kg*r.precio,0);
   $('#dsum').innerHTML=`<div><span class="sl">Total de la compra</span><span class="sv">${money(d.total)}</span></div>
