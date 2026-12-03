@@ -668,8 +668,8 @@ function nombresConocidos(tipo){const T=G_TIPOS[tipo],s={};Object.keys(gastos).f
 function gastosHtml(){
   const hoy=ymd(),lst=Object.keys(gastos).map(id=>gastos[id]).sort((a,b)=>b.ts-a.ts),dHoy=lst.filter(g=>ymd(new Date(g.ts))===hoy),tHoy=dHoy.reduce((s,g)=>s+g.monto,0);
   const st=g=>g.sync==='ok'?'<span class="b ok">Enviado</span>':g.sync==='err'?'<span class="b bad">Error</span>':g.sync==='local'?'':'<span class="b warn">Por enviar</span>';
-  const tp=G_TIPOS[ui.gTipo]?ui.gTipo:'gasto',T=G_TIPOS[tp],su=!!T,emps=su?nombresConocidos(tp):[],cc=su?(T.conc.indexOf(ui.gConc)>=0?ui.gConc:T.conc[0]):'';
-  return '<div class="box"><div class="seg seg4" style="margin-bottom:10px">'+[['gasto','Gasto'],['mercaderia','Mercadería'],['sueldo','Sueldo'],['alquiler','Alquiler']].map(x=>'<button class="'+(tp===x[0]?'on':'')+'" data-a="gtipo" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>'+
+  if(ui.gTipo==='mercaderia')ui.gTipo='gasto';const tp=G_TIPOS[ui.gTipo]?ui.gTipo:'gasto',T=G_TIPOS[tp],su=!!T,emps=su?nombresConocidos(tp):[],cc=su?(T.conc.indexOf(ui.gConc)>=0?ui.gConc:T.conc[0]):'';
+  return '<div class="box"><div class="seg" style="margin-bottom:10px">'+[['gasto','Gasto'],['sueldo','Sueldo'],['alquiler','Alquiler']].map(x=>'<button class="'+(tp===x[0]?'on':'')+'" data-a="gtipo" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>'+
     '<label class="f"><span>Monto</span><input id="g-monto" type="number" inputmode="decimal" min="0" step="1" placeholder="0" style="font-size:22px;text-align:right"></label>'+
     (su?'<label class="f"><span>'+T.lbl+'</span><input id="g-emp" maxlength="60" placeholder="'+T.ph+'" value="'+esc(ui.gEmp||'')+'"></label>'+
       (()=>{const fs=fijosDe(tp),fn=fs.map(f=>normNom(f.nombre)),otros=emps.filter(n=>fn.indexOf(normNom(n))<0);
