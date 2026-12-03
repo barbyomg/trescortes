@@ -943,7 +943,7 @@ VIEWS.compras=()=>{
   const mes=ym(),dm=list.filter(c=>(c.fecha||'').startsWith(mes));
   const mr=dm.filter(c=>c.tipo==='media'&&anim(c)==='Vacuno');const rend=mr.reduce((s,c)=>s+c.kgUtil,0)/(mr.reduce((s,c)=>s+c.kg,0)||1);
   const deuda=Object.values(S.proveedores).reduce((s,x)=>s+Math.max(0,saldo(x.movs)),0);
-  return `<div class="head"><div><h1>Compras</h1><p class="sub">Cada desposte (vacuno, cerdo o pollo) calcula el costo real de cada corte.</p></div>
+  return `<div class="head"><div><h1>Compras</h1><p class="sub">Medias, cortes, mercadería e insumos. Con Desposte se calcula el costo real de cada corte.</p></div>
   <div class="actions"><button class="btn" data-a="nuevamerc">Comprar cortes o mercadería</button><button class="btn pri" data-a="nuevamr">Despostar</button></div></div>
   <div class="strip"><div><span class="sl">Compras del mes</span><span class="sv">${money(dm.reduce((s,c)=>s+c.total,0))}</span><span class="ss">${dm.length} compras</span></div>
   <div><span class="sl">Rendimiento de media res</span><span class="sv">${mr.length?pct(rend):'—'}</span><span class="ss">Kilos vendibles sobre kilos comprados</span></div>
