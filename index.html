@@ -963,18 +963,25 @@ VIEWS.desp=()=>{const mes=ym();
   ${meds.length?`<div class="tw"><table><thead><tr><th>Fecha</th><th>Proveedor</th><th>Detalle</th><th class="n">Kg</th><th class="n">Rinde</th><th class="n">Costo</th></tr></thead><tbody>${meds.map(c=>`<tr class="click" data-a="vercompra" data-id="${c.id}"><td>${fdc(c.fecha)}</td><td>${esc(provName(c.proveedor))}</td><td>${(c.medias||[]).length>1?unidades(anim(c),c.medias.length):esc(anim(c))}${c.estimado?' <span class="small muted">(por referencia)</span>':''} · ${Object.keys(c.despiece||{}).length} cortes · <span class="small muted">costo por ${c.metodo==='peso'?'peso':'valor'}</span></td><td class="n">${fkg(c.kg)}</td><td class="n">${c.kg?pct((+c.kgUtil||0)/c.kg):'—'}</td><td class="n">${money(c.total)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="box muted">Todavía no hay despostes de medias.</div>'}
   <h3 style="margin-top:22px">Productos despostados</h3>
   ${dps.length?`<div class="tw"><table><thead><tr><th>Fecha</th><th>Producto</th><th>Salió</th><th class="n">Hueso y merma</th><th class="n">Costo</th><th></th></tr></thead><tbody>${dps.map(d=>`<tr><td>${fdc(d.fecha)}</td><td>${esc(d.origenNombre||'')} <span class="small muted">${fkg(d.kg)}</span></td><td class="small">${(d.cortes||[]).map(c=>esc(c.nombre)+' '+fkg(c.kg)+' <span class="muted">('+money(c.costo)+'/kg)</span>').join(' · ')}</td><td class="n">${fkg(d.merma)} <span class="small muted">${d.kg?pct(d.merma/d.kg):''}</span></td><td class="n">${money(d.costoTotal)}</td><td class="n"><button class="x" data-a="dprm" data-id="${d.id}" aria-label="Borrar">×</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="box muted">Todavía no se despostó ningún producto. Usalo para la pata y muslo (S/H, S/R) o cualquier corte que se trabaja después de comprado.</div>'}`};
-function cmediaModal(editId){const ed=editId&&S.compras[editId];const A=ed?anim(ed):(ui.animal||'Vacuno');M={editId:ed?editId:null,animal:A};
+function cmediaModal(editId,an){const ed=editId&&S.compras[editId];const A=an||(ed?anim(ed):(ui.animal||'Vacuno'));ui.animal=A;const pol=A==='Pollo';M={editId:ed?editId:null,animal:A,pxc:pol&&ed?!!ed.porCajon:pol};
   const last=Object.values(S.compras).filter(c=>c.tipo==='media'&&anim(c)===A).sort((a,b)=>b.ts-a.ts)[0];
-  openModal(`<h2>${ed?'Editar compra':'Comprar media res'}</h2><p class="small muted" style="margin-top:-6px">Solo los kilos y el precio, para saber cuánto se le debe al proveedor. El despiece se carga después en Despostes.</p>
+  openModal(`<h2>${ed?'Editar compra':A==='Pollo'?'Comprar pollo':A==='Cerdo'?'Comprar cerdo':'Comprar media res'}</h2><p class="small muted" style="margin-top:-6px">${pol?'Cuántos cajones y el precio':'Solo los kilos y el precio'}, para saber cuánto se le debe al proveedor. El despiece se carga después en Despostes.</p>
   <div class="seg" style="margin:0 0 12px">${Object.keys(ANIMALES).map(k=>`<button class="${k===A?'on':''}" data-a="cmanim" data-v="${k}">${k}</button>`).join('')}</div>${provOptions()}
   <div class="g2"><label class="f"><span>Proveedor</span><input id="c-prov" list="provs" value="${esc(ed?provName(ed.proveedor):last?provName(last.proveedor):'')}"></label><label class="f"><span>Fecha</span><input id="c-fecha" type="date" value="${ed?ed.fecha:ymd()}"></label></div>
-  <label class="f"><span>Kilos</span><textarea id="c-pesos" rows="2" placeholder="Los kilos del romaneo separados por espacio. Ej: 92,5 91,5">${ed?(ed.medias&&ed.medias.length?ed.medias:[ed.kg]).map(v=>String(v).replace('.',',')).join(' '):''}</textarea></label>
-  <label class="f"><span>Precio por kilo</span><input id="c-pkg" type="number" inputmode="decimal" min="0" step="10" value="${ed?ed.precioKg:''}"></label>
+  ${pol?`<div class="g2"><label class="f"><span>Cajones</span><input id="c-caj" type="number" inputmode="numeric" min="0" step="1" placeholder="Ej: 4" value="${ed?(ed.medias||[]).length||'':''}"></label><label class="f"><span>Kilos por cajón</span><input id="c-kxc" type="number" inputmode="decimal" min="0" step="0.1" value="${ed&&(ed.medias||[])[0]?ed.medias[0]:17}"></label></div>
+  <div class="seg two" style="margin:2px 0 8px"><button class="${M.pxc?'on':''}" data-a="cmpxc" data-v="1">Precio por cajón</button><button class="${M.pxc?'':'on'}" data-a="cmpxc" data-v="0">Precio por kilo</button></div>
+  <label class="f"><span id="c-plbl">${M.pxc?'Precio por cajón':'Precio por kilo'}</span><input id="c-pkg" type="number" inputmode="decimal" min="0" step="10" value="${ed?(M.pxc?ed.precioCajon||'':ed.precioKg):''}"></label>`
+  :`<label class="f"><span>Kilos</span><textarea id="c-pesos" rows="2" placeholder="Los kilos del romaneo separados por espacio. Ej: 92,5 91,5">${ed?(ed.medias&&ed.medias.length?ed.medias:[ed.kg]).map(v=>String(v).replace('.',',')).join(' '):''}</textarea></label>
+  <label class="f"><span>Precio por kilo</span><input id="c-pkg" type="number" inputmode="decimal" min="0" step="10" value="${ed?ed.precioKg:''}"></label>`}
   <div class="box" id="cm-tot" style="margin:6px 0 10px"></div>
   ${pagoFields()}
   <div class="md-foot"><button class="btn" data-a="close">Cancelar</button><button class="btn pri" data-a="cmsave">Guardar compra</button></div>`,'',()=>cmTot());
   if(ed){$('#c-pago').value=ed.pago||'cc';$('#c-fa').checked=!!ed.facturaA}cmTot()}
-function cmTot(){const b=$('#cm-tot');if(!b)return;const ps=leerPesos($('#c-pesos').value),kg=r3(ps.reduce((s,v)=>s+v,0)),pkg=num($('#c-pkg').value);
+function cmLeer(){if($('#c-caj')){const n=Math.round(num($('#c-caj').value)),kx=num($('#c-kxc').value),p=num($('#c-pkg').value),ps=n>0&&kx>0?Array(n).fill(r3(kx)):[],kg=r3(n*kx);
+    return {ps,kg,n,pkg:M.pxc?(kg>0?p*n/kg:0):p,total:Math.round(M.pxc?p*n:kg*p),pc:M.pxc?p:0}}
+  const ps=leerPesos($('#c-pesos').value),kg=r3(ps.reduce((s,v)=>s+v,0)),pkg=num($('#c-pkg').value);return {ps,kg,n:ps.length,pkg,total:Math.round(kg*pkg),pc:0}}
+function cmTot(){const b=$('#cm-tot');if(!b)return;const c=cmLeer();if($('#c-caj')){b.innerHTML=`<div style="display:flex;justify-content:space-between;gap:12px"><span>${c.n?unidades('Pollo',c.n)+' · ':''}${fkg(c.kg)}${c.pkg?' · '+money(Math.round(c.pkg))+'/kg':''}</span><b style="font-size:20px">${money(c.total)}</b></div>`;return}
+  const ps=c.ps,kg=c.kg,pkg=c.pkg;
   b.innerHTML=`<div style="display:flex;justify-content:space-between;gap:12px"><span>${ps.length>1?ps.length+' piezas · ':''}${fkg(kg)}${pkg?' a '+money(pkg)+'/kg':''}</span><b style="font-size:20px">${money(Math.round(kg*pkg))}</b></div>`}
 function dpOpts(sel,excl){return '<option value="">Elegí</option>'+prodList().filter(p=>!esIns(p)&&p.id!==excl).map(p=>`<option value="${p.id}" ${sel===p.id?'selected':''}>${esc(p.nombre)}</option>`).join('')}
 function dpRowsHtml(){return M.rows.map((r,k)=>`<div class="g2" style="grid-template-columns:1fr 120px auto;margin-top:6px"><select data-r="${k}" data-f="pid">${dpOpts(r.pid,M.origen)}</select><input data-r="${k}" data-f="kg" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Kilos" value="${esc(r.kg||'')}"><button class="x" data-a="dprow-" data-k="${k}" aria-label="Quitar">×</button></div>`).join('')}
@@ -1396,7 +1403,7 @@ function mermaModal(){
 }
 function provOptions(){return `<datalist id="provs">${Object.values(S.proveedores).map(p=>`<option value="${esc(p.nombre)}">`).join('')}</datalist>`}
 /* Despiece de referencia: proporción de cada corte sobre el peso de la media */
-const ANIMALES={Vacuno:{t:'media res',T:'Media res',peso:'Pesos de las medias res (kg)',u:['media','medias']},Cerdo:{t:'cerdo',T:'Cerdo',peso:'Pesos de los cerdos o medias (kg)',u:['pieza','piezas']},Pollo:{t:'pollo',T:'Pollo',peso:'Pesos de los cajones o bultos (kg)',u:['bulto','bultos']}};
+const ANIMALES={Vacuno:{t:'media res',T:'Media res',peso:'Pesos de las medias res (kg)',u:['media','medias']},Cerdo:{t:'cerdo',T:'Cerdo',peso:'Pesos de los cerdos o medias (kg)',u:['pieza','piezas']},Pollo:{t:'pollo',T:'Pollo',peso:'Pesos de los cajones (kg)',u:['cajón','cajones']}};
 /* Romaneo: varios pesos en un solo campo ("112,5 108 115,2"). Coma o punto decimal; separa espacio, enter, ; / + o coma seguida de espacio */
 function leerPesos(t){return String(t||'').replace(/,\s+/g,' ').split(/[\s;\/+|]+/).map(x=>x.trim()).filter(Boolean).map(x=>{if(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(x))x=x.replace(/\./g,'');return num(x)}).filter(v=>v>0).map(r3)}
 function pesosRaros(ps){if(ps.length<3)return [];const o=ps.slice().sort((a,b)=>a-b),m=o[Math.floor(o.length/2)];return ps.map((v,i)=>v<m*0.6||v>m*1.4?i:-1).filter(i=>i>=0)}
@@ -1845,12 +1852,13 @@ const ACT={
   dpnuevo:()=>dpModal(),
   despcompra:el=>{closeModal();mediaResModal(el.dataset.id)},
   cmedia:el=>cmediaModal(el&&el.dataset&&el.dataset.id),
-  cmanim:el=>{M.animal=el.dataset.v;el.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el))},
-  cmsave:()=>{const prov=$('#c-prov').value.trim(),ps=leerPesos($('#c-pesos').value),kg=r3(ps.reduce((s,v)=>s+v,0)),pkg=num($('#c-pkg').value);
-    if(!prov){toast('Escribí el proveedor.');return}if(!(kg>0)){toast('Cargá los kilos.');$('#c-pesos').focus();return}if(!(pkg>0)){toast('Cargá el precio por kilo.');$('#c-pkg').focus();return}
+  cmanim:el=>{const pv=$('#c-prov').value,f=$('#c-fecha').value;cmediaModal(M.editId,el.dataset.v);$('#c-prov').value=pv;$('#c-fecha').value=f},
+  cmpxc:el=>{M.pxc=el.dataset.v==='1';el.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el));$('#c-plbl').textContent=M.pxc?'Precio por cajón':'Precio por kilo';cmTot()},
+  cmsave:()=>{const prov=$('#c-prov').value.trim(),cl=cmLeer(),ps=cl.ps,kg=cl.kg,pkg=Math.round(cl.pkg*100)/100;
+    if(!prov){toast('Escribí el proveedor.');return}if(!(kg>0)){toast($('#c-caj')?'Cargá los cajones y los kilos por cajón.':'Cargá los kilos.');($('#c-caj')||$('#c-pesos')).focus();return}if(!(pkg>0)){toast('Cargá el precio.');$('#c-pkg').focus();return}
     const ed=M.editId&&S.compras[M.editId];if(ed&&!ed.sinDesposte){toast('Esta compra ya se despostó: editala desde Despostes.');return}if(ed)revertirCompra(M.editId);
-    const id=ed?M.editId:uid(),fecha=$('#c-fecha').value||ymd(),pago=$('#c-pago').value,pid=provByName(prov),A=M.animal||'Vacuno',total=Math.round(kg*pkg);
-    replaceDoc('compras',id,{fecha,ts:ed?ed.ts:Date.now(),editada:ed?Date.now():undefined,proveedor:pid,tipo:'media',animal:A,kg,precioKg:pkg,total,kgUtil:0,despiece:{},medias:ps,sinDesposte:true,pago,facturaA:$('#c-fa').checked});
+    const id=ed?M.editId:uid(),fecha=$('#c-fecha').value||ymd(),pago=$('#c-pago').value,pid=provByName(prov),A=M.animal||'Vacuno',total=cl.total;
+    replaceDoc('compras',id,{fecha,ts:ed?ed.ts:Date.now(),editada:ed?Date.now():undefined,proveedor:pid,tipo:'media',animal:A,kg,precioKg:pkg,total,kgUtil:0,despiece:{},medias:ps,sinDesposte:true,porCajon:!!cl.pc,precioCajon:cl.pc||undefined,pago,facturaA:$('#c-fa').checked});
     registrarPagoCompra(id,pago,pid,fecha,total,(ps.length>1?unidades(A,ps.length):(ANIMALES[A]||{T:A}).T)+' '+String(kg).replace('.',',')+' kg');
     closeModal();toast((ed?'Compra corregida':'Compra guardada')+': '+fkg(kg)+' por '+money(total)+'.'+(pago==='cc'?' Queda en la cuenta del proveedor.':''),4000)},
   'dprow+':()=>{M.rows.push({pid:'',kg:''});$('#dp-rows').innerHTML=dpRowsHtml();dpResumen()},
