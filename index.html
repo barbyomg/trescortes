@@ -866,14 +866,17 @@ VIEWS.caja=()=>{
 };
 
 /* ---------- Recuento de cámara ---------- */
-function recFilas(){const c=ui.recCat||'Vacuno';return prodList().filter(p=>c==='Todos'||p.cat===c)}
-function recCalc(){const out={n:0,falt:0,faltC:0,faltV:0,sob:0,sobC:0};const v=ui.rec||{};
+const esIns=p=>p.cat==='Insumos',REC_EL='Elaboración';
+function recFilas(){const c=ui.recCat||'Vacuno';return prodList().filter(p=>c===REC_EL?esIns(p):c==='Todos'?!esIns(p):p.cat===c)}
+function recCalc(){const out={n:0,falt:0,faltC:0,faltV:0,sob:0,sobC:0,uso:0,usoC:0,nIns:0};const v=ui.rec||{};
   Object.entries(v).forEach(([pid,val])=>{if(val===''||val==null)return;const p=prod(pid);if(!p)return;const d=r3((+p.stock||0)-num(val));out.n++;
+    if(esIns(p)){out.nIns++;if(d>0){out.uso+=d;out.usoC+=d*(+p.costo||0)}return}
     if(d>0){out.falt+=d;out.faltC+=d*(+p.costo||0);out.faltV+=d*(+p.precio||0)}else if(d<0){out.sob-=d;out.sobC-=d*(+p.costo||0)}});return out}
 function recResumenHtml(){const c=recCalc();return `<div><span class="sl">Contados</span><span class="sv">${c.n}</span><span class="ss">productos</span></div>
   <div><span class="sl">Faltante (merma)</span><span class="sv ${c.falt?'neg-v':''}">${fkg(r3(c.falt))}</span><span class="ss">${money(c.faltC)} al costo · ${money(c.faltV)} a precio de venta</span></div>
-  <div><span class="sl">Sobrante</span><span class="sv">${fkg(r3(c.sob))}</span><span class="ss">${money(c.sobC)} al costo</span></div>`}
+  <div><span class="sl">Sobrante</span><span class="sv">${fkg(r3(c.sob))}</span><span class="ss">${money(c.sobC)} al costo</span></div>${c.nIns?`<div><span class="sl">Usado en elaboración</span><span class="sv">${money(c.usoC)}</span><span class="ss">${c.nIns} insumos contados · no es merma</span></div>`:''}`}
 function recDifHtml(p){const v=(ui.rec||{})[p.id];if(v===''||v==null)return '<td class="n muted">—</td><td class="n hm muted">—</td>';const d=r3(num(v)-(+p.stock||0));
+  if(esIns(p))return `<td class="n">${d<0?'Usado '+qty(-d,p.unidad):d>0?'+'+qty(d,p.unidad):'—'}</td><td class="n hm">${money(Math.abs(d)*(+p.costo||0))}</td>`;
   return `<td class="n ${d<0?'neg-v':d>0?'pos-v':''}">${d>0?'+':''}${qty(d,p.unidad)}</td><td class="n hm">${money(d*(+p.costo||0))}</td>`}
 function mermaPorCorte(dias){const a=ymd(new Date(Date.now()-dias*864e5)),b=ymd();const m={};const g=pid=>m[pid]||(m[pid]={ing:0,ven:0,mer:0,merC:0});
   Object.values(S.compras).forEach(c=>{if(c.fecha<a||c.fecha>b)return;if(c.tipo==='media')Object.entries(c.despiece||{}).forEach(([pid,x])=>g(pid).ing+=+x.kg||0);else(c.rows||[]).forEach(r=>{if(r.pid)g(r.pid).ing+=+r.cant||0})});
@@ -905,15 +908,15 @@ VIEWS.cierres=()=>{const m=ui.mesCi||(ui.mesCi=ym());
   ${Object.keys(porQ).length>1?`<h3 style="margin-top:18px">Por cajero</h3><div class="tw"><table><thead><tr><th>Cajero</th><th class="n">Cierres</th><th class="n">Contados</th><th class="n">Faltó</th><th class="n">Neto</th></tr></thead><tbody>${Object.entries(porQ).sort((a,b)=>b[1].falt-a[1].falt).map(([q,x])=>`<tr><td>${esc(q)}</td><td class="n">${x.n}</td><td class="n">${x.cont}</td><td class="n ${x.falt?'neg-v':''}">${money(x.falt)}</td><td class="n">${money(x.dif)}</td></tr>`).join('')}</tbody></table></div>`:''}`;
 };
 VIEWS.recuento=()=>{
-  const ps=recFilas(),cats=['Todos',...CATS.filter(c=>prodList().some(p=>p.cat===c))];
+  const ps=recFilas(),cats=['Todos',...CATS.filter(c=>prodList().some(p=>p.cat===c)),REC_EL],enEl=(ui.recCat||'Vacuno')===REC_EL;
   const recs=[];Object.values(S.mermas).forEach(doc=>Object.entries(doc.recuentos||{}).forEach(([id,r])=>recs.push({...r,id})));recs.sort((a,b)=>b.ts-a.ts);
   const mc=mermaPorCorte(30);
   return `<div class="head"><div><h1>Recuento de stock</h1><p class="sub">Pesá lo que hay en la cámara y en la vitrina y cargalo. La diferencia con lo que dice el sistema es la merma real: grasa, recortes, lo que se tira y lo que se va sin cobrar.</p></div>
   <div class="actions"><button class="btn" data-a="reclimpiar">Limpiar</button><button class="btn pri" data-a="recguardar">Guardar recuento</button></div></div>
   <div class="strip" id="recsum">${recResumenHtml()}</div>
   <div class="chips">${cats.map(c=>`<button class="chip ${(ui.recCat||'Vacuno')===c?'on':''}" data-a="reccat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
-  <p class="small muted" style="margin:0 0 8px">Dejá vacío lo que no pesaste: solo se corrige lo que cargues. Si un corte no está, poné 0.</p>
-  <div class="tw"><table><thead><tr><th>Producto</th><th class="n">Según sistema</th><th class="n">Contado</th><th class="n">Diferencia</th><th class="n hm">Valor</th></tr></thead><tbody>${ps.map(p=>`<tr><td>${esc(p.nombre)}${p.plu?` <span class="small muted">PLU ${esc(p.plu)}</span>`:''}</td><td class="n">${qty(+p.stock||0,p.unidad)}</td><td class="n"><input class="dk rc" data-pid="${p.id}" type="number" inputmode="decimal" min="0" step="${p.unidad==='u'?1:0.01}" value="${esc((ui.rec||{})[p.id]??'')}" aria-label="Contado de ${esc(p.nombre)}"> <span class="small muted">${p.unidad==='u'?'u':'kg'}</span></td>${recDifHtml(p)}</tr>`).join('')}</tbody></table></div>
+  ${enEl?`<div class="box" style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span class="small">Mercadería para elaborar: huevos, pan rallado, condimentos, etc. Contá lo que queda; la diferencia es lo que se usó en milanesas y picada. <b>No cuenta como merma</b> (ya está como gasto cuando se compró).</span><button class="btn sm" data-a="nuevoins">Agregar insumo</button></div>`:`<p class="small muted" style="margin:0 0 8px">Dejá vacío lo que no pesaste: solo se corrige lo que cargues. Si un corte no está, poné 0.</p>`}
+  ${enEl&&!ps.length?'<div class="box muted">Todavía no hay insumos cargados. Agregalos con el botón de arriba o comprándolos en Compras con la categoría Insumos.</div>':`<div class="tw"><table><thead><tr><th>Producto</th><th class="n">Según sistema</th><th class="n">Contado</th><th class="n">${enEl?'Uso':'Diferencia'}</th><th class="n hm">Valor</th></tr></thead><tbody>${ps.map(p=>`<tr><td>${esc(p.nombre)}${p.plu?` <span class="small muted">PLU ${esc(p.plu)}</span>`:''}</td><td class="n">${qty(+p.stock||0,p.unidad)}</td><td class="n"><input class="dk rc" data-pid="${p.id}" type="number" inputmode="decimal" min="0" step="${p.unidad==='u'?1:0.01}" value="${esc((ui.rec||{})[p.id]??'')}" aria-label="Contado de ${esc(p.nombre)}"> <span class="small muted">${p.unidad==='u'?'u':'kg'}</span></td>${recDifHtml(p)}</tr>`).join('')}</tbody></table></div>`}
   <h3 style="margin-top:24px">Merma por corte, últimos 30 días</h3><p class="small muted" style="margin-top:-4px">Kilos que entraron (desposte y compras), vendidos y perdidos (mermas y recuentos). El porcentaje es la merma sobre lo que entró.</p>
   ${mc.length?`<div class="tw"><table><thead><tr><th>Corte</th><th class="n">Entró</th><th class="n">Vendido</th><th class="n">Merma</th><th class="n">% merma</th><th class="n hm">Costo perdido</th></tr></thead><tbody>${mc.slice(0,25).map(x=>`<tr><td>${esc(x.p.nombre)}</td><td class="n">${qty(r3(x.ing),x.p.unidad)}</td><td class="n">${qty(r3(x.ven),x.p.unidad)}</td><td class="n">${qty(r3(x.mer),x.p.unidad)}</td><td class="n">${x.ing?`<span class="b ${x.mer/x.ing>.08?'bad':x.mer/x.ing>.03?'warn':'ok'}">${pct(x.mer/x.ing)}</span>`:'—'}</td><td class="n hm">${money(x.merC)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="box muted">Todavía no hay datos. Después del primer recuento aparece acá la merma de cada corte.</div>'}
   <h3 style="margin-top:24px">Recuentos anteriores</h3>
@@ -976,14 +979,14 @@ const lunes=d=>{const x=new Date(d+'T12:00:00');const w=(x.getDay()+6)%7;x.setDa
 const masDias=(d,n)=>{const x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);return ymd(x)};
 function insumos30(hasta){const desde=masDias(hasta,-29);let gasto=0;Object.values(S.compras||{}).forEach(c=>{if(c.fecha<desde||c.fecha>hasta)return;(c.rows||[]).forEach(r=>{if(r.cat==='Insumos'||(S.productos[r.pid]||{}).cat==='Insumos')gasto+=+r.sub||0})});
   Object.values(S.gastos||{}).forEach(d=>Object.values(d.variables||{}).forEach(g=>{if(g.tipo==='mercaderia'&&g.fecha>=desde&&g.fecha<=hasta)gasto+=+g.monto||0}));
-  let kg=0;Object.values(S.elaboraciones||{}).forEach(e=>{if(e.fecha>=desde&&e.fecha<=hasta&&!/picada/i.test(e.destNombre||(prod(e.destino)||{}).nombre||''))kg+=+e.kg||0});return {gasto,kg,porKg:kg>0?gasto/kg:0}}
+  let kg=0;Object.values(S.elaboraciones||{}).forEach(e=>{if(e.fecha>=desde&&e.fecha<=hasta){kg+=+e.kg||0}});return {gasto,kg,porKg:kg>0?gasto/kg:0}}
 function esMila(p){return /mila|picada/i.test(String(p.nombre||''))}
 VIEWS.elab=()=>{const se=ui.semE||(ui.semE=lunes(ymd())),fin=masDias(se,6);
   const els=Object.entries(S.elaboraciones||{}).map(([id,e])=>({...e,id})).filter(e=>e.fecha>=se&&e.fecha<=fin).sort((a,b)=>b.ts-a.ts);
   const ins=insumos30(fin<ymd()?fin:ymd()),r=resumen(se,fin);const porP={};
   els.forEach(e=>{const x=porP[e.destino]||(porP[e.destino]={kg:0,costo:0});x.kg+=+e.kg||0;x.costo+=+e.costoCarne||0});
   Object.values(r.pp||{}).forEach(v=>{if(esMila(v)||porP[v.pid]){porP[v.pid]=porP[v.pid]||{kg:0,costo:0}}});
-  const filas=Object.entries(porP).map(([pid,x])=>{const v=(r.pp||{})[pid]||{cant:0,ventas:0},nom=(prod(pid)||{}).nombre||v.nombre||'—',insum=/picada/i.test(nom)?0:x.kg*ins.porKg;return {pid,nombre:nom,kg:x.kg,costo:x.costo,insum,vkg:v.cant,vend:v.ventas,gan:v.ventas-x.costo-insum}}).sort((a,b)=>b.vend-a.vend);
+  const filas=Object.entries(porP).map(([pid,x])=>{const v=(r.pp||{})[pid]||{cant:0,ventas:0},nom=(prod(pid)||{}).nombre||v.nombre||'—',insum=x.kg*ins.porKg;return {pid,nombre:nom,kg:x.kg,costo:x.costo,insum,vkg:v.cant,vend:v.ventas,gan:v.ventas-x.costo-insum}}).sort((a,b)=>b.vend-a.vend);
   return `<div class="head"><div><h1>Elaborados</h1><p class="sub">Registrá la carne que se usa para milanesas y picada (hamburguesas): sale del stock de cada corte. Cuánto se vendió y la merma real se controlan con el recuento de fin de semana.</p></div>
   <div class="actions"><div class="monthnav"><button class="btn sm" data-a="semE" data-v="-7" aria-label="Semana anterior">‹</button><strong>${fdc(se)} al ${fdc(fin)}</strong><button class="btn sm" data-a="semE" data-v="7" aria-label="Semana siguiente">›</button></div><button class="btn pri" data-a="nuevaelab">Registrar carne usada</button></div></div>
   <div class="strip"><div><span class="sl">Carne usada en la semana</span><span class="sv">${fkg(els.reduce((s,e)=>s+(+e.kg||0),0))}</span><span class="ss">Costo ${money(els.reduce((s,e)=>s+(+e.costoCarne||0),0))}</span></div>
@@ -1741,12 +1744,18 @@ const ACT={
   merma:()=>mermaModal(),
   reccat:el=>{ui.recCat=el.dataset.v;render()},
   reclimpiar:()=>{ui.rec={};render()},
+  nuevoins:()=>openModal(`<h2>Agregar insumo</h2><p class="small muted" style="margin-top:-6px">Mercadería para elaborar (huevos, pan rallado, condimentos). No se vende en la caja.</p>
+    <label>Nombre<input id="i-nom" placeholder="Ej: Pan rallado"></label><div class="g2"><label>Se cuenta por<select id="i-uni"><option value="kg">Kilos</option><option value="u">Unidades (maples, paquetes)</option></select></label><label>Costo por unidad o kg<input id="i-costo" type="number" inputmode="decimal" min="0" placeholder="0"></label></div>
+    <label>Cantidad que hay ahora<input id="i-stock" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0"></label>
+    <div class="md-foot"><button class="btn" data-a="close">Cancelar</button><button class="btn pri" data-a="saveins">Agregar</button></div>`),
+  saveins:()=>{const n=$('#i-nom').value.trim();if(!n){toast('Poné el nombre del insumo.');return}if(prodList().some(p=>norm(p.nombre)===norm(n))){toast('Ya existe un producto con ese nombre.');return}
+    save('productos',uid(),{nombre:n,cat:'Insumos',unidad:$('#i-uni').value,costo:num($('#i-costo').value),precio:0,stock:r3(num($('#i-stock').value)),minimo:0,activo:true});closeModal();toast('Insumo agregado.')},
   recguardar:()=>{const c=recCalc();if(!c.n){toast('Cargá lo que pesaste en al menos un producto.');return}
-    confirmModal('Guardar recuento',`Se corrige el stock de ${c.n} productos al valor contado. Faltante: ${fkg(r3(c.falt))} (${money(c.faltC)} al costo). Sobrante: ${fkg(r3(c.sob))}. Queda registrado como merma.`,'Guardar',()=>{
-      const m=ym(),rid=uid(),hoy=ymd(),items={};
+    confirmModal('Guardar recuento',`Se corrige el stock de ${c.n} productos al valor contado. Faltante: ${fkg(r3(c.falt))} (${money(c.faltC)} al costo). Sobrante: ${fkg(r3(c.sob))}. Queda registrado como merma.${c.nIns?` Insumos usados en elaboración: ${money(c.usoC)} (no cuenta como merma).`:''}`,'Guardar',()=>{
+      const m=ym(),rid=uid(),hoy=ymd(),items={},cons={};
       Object.entries(ui.rec||{}).forEach(([pid,val])=>{if(val===''||val==null)return;const p=prod(pid);if(!p)return;const cont=r3(num(val)),d=r3((+p.stock||0)-cont);
-        save('productos',pid,{stock:cont});if(d)items[uid()]={fecha:hoy,pid,nombre:p.nombre,kg:d,costo:+p.costo||0,motivo:'Recuento',recuento:rid}});
-      save('mermas',m,{mes:m,items,recuentos:{[rid]:{fecha:hoy,ts:Date.now(),n:c.n,falt:r3(c.falt),faltC:Math.round(c.faltC),faltV:Math.round(c.faltV),sob:r3(c.sob),sobC:Math.round(c.sobC)}}});
+        save('productos',pid,{stock:cont});if(d&&esIns(p)){cons[uid()]={fecha:hoy,pid,nombre:p.nombre,cant:d,costo:+p.costo||0,recuento:rid};return}if(d)items[uid()]={fecha:hoy,pid,nombre:p.nombre,kg:d,costo:+p.costo||0,motivo:'Recuento',recuento:rid}});
+      save('mermas',m,{mes:m,items,consumos:cons,recuentos:{[rid]:{fecha:hoy,ts:Date.now(),n:c.n,uso:r3(c.uso),usoC:Math.round(c.usoC),falt:r3(c.falt),faltC:Math.round(c.faltC),faltV:Math.round(c.faltV),sob:r3(c.sob),sobC:Math.round(c.sobC)}}});
       ui.rec={};toast('Recuento guardado. Stock corregido.',3500)},true)},
   mtipo:el=>{M.tipo=el.dataset.v;el.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el));$('#m-lab span').textContent=M.tipo==='merma'?'Cantidad perdida':'Stock real contado'},
   savemerma:()=>{const pid=$('#m-pid').value,p=prod(pid);const v=num($('#m-kg').value);if(!p)return;
