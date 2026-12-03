@@ -862,8 +862,7 @@ VIEWS.caja=()=>{
     </tbody></table></div></div>
     <div><h3 style="margin-top:0">Otros medios</h3><div class="tw"><table><tbody>${otros.length?otros.map(k=>`<tr><td>${MEDIOS[k]}</td><td class="n">${money(pm[k])}</td></tr>`).join('')+`<tr class="tot"><td>Total</td><td class="n">${money(totOtros)}</td></tr>`:'<tr><td class="muted">Hoy no hubo cobros con tarjeta, QR ni transferencia.</td></tr>'}${pm.cc?`<tr><td>Fiado</td><td class="n">${money(pm.cc)}</td></tr>`:''}</tbody></table></div></div>
   </div>
-  ${c.movs.length?`<h3>Pagos y cobros del dueño</h3><p class="small muted" style="margin-top:-4px">Pagos a proveedores con la recaudación y cobros de fiado, cargados en el panel después del cierre. No cambian el efectivo del cajón de este día.</p>
-  ${(()=>true)()?`<div class="tw"><table><thead><tr><th>Hora</th><th>Tipo</th><th>Detalle</th><th>Medio</th><th class="n">Monto</th><th></th></tr></thead><tbody>${c.movs.map(m=>`<tr><td>${fhr(m.ts)}</td><td>${tipoL[m.tipo]||m.tipo}</td><td>${esc(m.desc||'')}</td><td>${MEDIOS[m.medio||'efectivo']||m.medio}</td><td class="n">${money(m.monto)}</td><td class="n">${m.tipo==='ingreso'||m.tipo==='egreso'||m.tipo==='retiro'?`<button class="x" data-a="rmmov" data-id="${m.id}" aria-label="Borrar movimiento">×</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="box muted">Sin movimientos manuales. Usá “Registrar movimiento” para gastos chicos, retiros o ingresos.</div>'}`:''}`;
+  `;
 };
 
 /* ---------- Recuento de cámara ---------- */
