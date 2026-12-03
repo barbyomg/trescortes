@@ -694,7 +694,7 @@ function fijoAuto(g,items){const d=nrm(g.descripcion),ks=Object.keys(items);
   return null}
 function fijoDe(g,items){if(g.fijo!==undefined)return g.fijo&&items[g.fijo]?g.fijo:null;return fijoAuto(g,items)}
 function gastosDet(m){const doc=S.gastos[m]||{},items=doc.items||{},pag={};let libre=0,tvar=0;
-  Object.entries(doc.variables||{}).forEach(([id,g])=>{const v=+g.monto||0;tvar+=v;const f=fijoDe(g,items);if(f)(pag[f]=pag[f]||[]).push({...g,id});else libre+=v});
+  Object.entries(doc.variables||{}).forEach(([id,g])=>{if(g.compra&&S.compras[g.compra])return;const v=+g.monto||0;tvar+=v;const f=fijoDe(g,items);if(f)(pag[f]=pag[f]||[]).push({...g,id});else libre+=v});
   let tf=0;Object.entries(items).forEach(([k,x])=>{const p=(pag[k]||[]).reduce((s,g)=>s+(+g.monto||0),0);tf+=Math.max(+x.monto||0,p)});return {items,pag,tf,libre,tvar}}
 function gastosFijos(m){return gastosDet(m).tf}
 function gastosVar(m){return gastosDet(m).libre}
@@ -1052,7 +1052,7 @@ VIEWS.compras=()=>{
   <div><span class="sl">Debés a proveedores</span><span class="sv">${money(deuda)}</span></div></div>
   ${insComprasHtml()}
   <h3>Historial</h3>
-  ${list.length?`<div class="tw"><table><thead><tr><th>Fecha</th><th>Proveedor</th><th>Detalle</th><th class="n">Kg</th><th class="n">Total</th><th>Pago</th></tr></thead><tbody>${list.map(c=>`<tr class="click" data-a="vercompra" data-id="${c.id}"><td>${fdc(c.fecha)}</td><td>${esc(provName(c.proveedor))}</td><td>${c.tipo==='media'?((c.medias||[]).length>1?unidades(anim(c),c.medias.length).replace(/^./,x=>x.toUpperCase())+(anim(c)==='Vacuno'?' res':'')+(c.estimado?' (por referencia)':''):(ANIMALES[anim(c)]||{T:anim(c)}).T)+(c.sinDesposte?' · <span class="b warn">Sin despostar</span>':', rinde '+pct(c.kgUtil/c.kg))+(c.sinDesposte?'':'')+(c.sinDesposte?'':(()=>{const x=compVenta(c.id);return x?'. Vendido '+money(x.vendido)+' de '+money(x.compra):''})()):esc((c.rows||[]).map(r=>r.nombre).join(', '))}</td><td class="n">${fkg(c.kg)}</td><td class="n">${money(c.total)}</td><td>${c.pago==='cc'?(()=>{const v=fiadosDe(S.proveedores[c.proveedor]).find(x=>x.id===c.id);return v?(v.pend<=0?'<span class="b ok">Pagada'+(v.medios.length?' · '+v.medios.map(k=>MEDIOS[k]||k).join(' + '):'')+'</span>':'<span class="b warn">Debe '+money(v.pend)+'</span>'):'<span class="b warn">A cuenta</span>'})():'<span class="b ok">Pagada</span>'}</td></tr>`).join('')}</tbody></table></div>`:'<div class="box muted">Todavía no cargaste compras. Empezá despostando una media res.</div>'}`;
+  ${list.length?`<div class="tw"><table><thead><tr><th>Fecha</th><th>Proveedor</th><th>Detalle</th><th class="n">Kg</th><th class="n">Total</th><th>Pago</th></tr></thead><tbody>${list.map(c=>`<tr class="click" data-a="vercompra" data-id="${c.id}"><td>${fdc(c.fecha)}</td><td>${esc(provName(c.proveedor))}</td><td>${c.tipo==='media'?((c.medias||[]).length>1?unidades(anim(c),c.medias.length).replace(/^./,x=>x.toUpperCase())+(anim(c)==='Vacuno'?' res':'')+(c.estimado?' (por referencia)':''):(ANIMALES[anim(c)]||{T:anim(c)}).T)+(c.sinDesposte?' · <span class="b warn">Sin despostar</span>':', rinde '+pct(c.kgUtil/c.kg))+(c.sinDesposte?'':'')+(c.sinDesposte?'':(()=>{const x=compVenta(c.id);return x?'. Vendido '+money(x.vendido)+' de '+money(x.compra):''})()):esc((c.rows||[]).map(r=>r.nombre).join(', '))}${c.origen==='caja'?' <span class="b">Desde la caja</span>':''}</td><td class="n">${fkg(c.kg)}</td><td class="n">${money(c.total)}</td><td>${c.pago==='cc'?(()=>{const v=fiadosDe(S.proveedores[c.proveedor]).find(x=>x.id===c.id);return v?(v.pend<=0?'<span class="b ok">Pagada'+(v.medios.length?' · '+v.medios.map(k=>MEDIOS[k]||k).join(' + '):'')+'</span>':'<span class="b warn">Debe '+money(v.pend)+'</span>'):'<span class="b warn">A cuenta</span>'})():'<span class="b ok">Pagada</span>'}</td></tr>`).join('')}</tbody></table></div>`:'<div class="box muted">Todavía no cargaste compras. Empezá despostando una media res.</div>'}`;
 };
 
 VIEWS.precios=()=>{
@@ -1087,7 +1087,7 @@ function insPor(o){o.por=nom=>(o.kg>0?o.gT/o.kg:0)+(!esPic(nom)&&o.kgM>0?o.gM/o.
 function kgElab(f){let kg=0,kgM=0;Object.values(S.elaboraciones||{}).forEach(e=>{if(f(e)){kg+=+e.kg||0;if(!esPic(e.destNombre||(prod(e.destino)||{}).nombre))kgM+=+e.kg||0}});return {kg,kgM}}
 function insumos30(hasta){const desde=masDias(hasta,-29);let gT=0,gM=0;const add=(pid,v)=>{if(insM(pid))gM+=v;else gT+=v};
   Object.values(S.compras||{}).forEach(c=>{if(c.fecha<desde||c.fecha>hasta)return;(c.rows||[]).forEach(r=>{if(r.cat==='Insumos'||(S.productos[r.pid]||{}).cat==='Insumos')add(r.pid,+r.sub||0)})});
-  Object.values(S.gastos||{}).forEach(d=>Object.values(d.variables||{}).forEach(g=>{if(g.tipo==='mercaderia'&&g.fecha>=desde&&g.fecha<=hasta)add(g.insumo,+g.monto||0)}));
+  Object.values(S.gastos||{}).forEach(d=>Object.values(d.variables||{}).forEach(g=>{if(g.tipo==='mercaderia'&&!g.compra&&g.fecha>=desde&&g.fecha<=hasta)add(g.insumo,+g.monto||0)}));
   const k=kgElab(e=>e.fecha>=desde&&e.fecha<=hasta);return insPor({gT,gM,gasto:gT+gM,kg:k.kg,kgM:k.kgM})}
 function insumosReal(hasta){const rs=[];Object.values(S.mermas||{}).forEach(doc=>Object.entries(doc.recuentos||{}).forEach(([id,r])=>{if(r.ins&&r.fecha<=hasta)rs.push({...r,id})}));
   if(!rs.length)return null;rs.sort((a,b)=>a.ts-b.ts);const last=rs[rs.length-1],prev=rs[rs.length-2];
@@ -1145,7 +1145,7 @@ VIEWS.gastos=()=>{
   const tot=gastosMes(m),cf=cfg(),r=resumen(m+'-01',m+'-'+pad(daysIn(m)));
   const mg=r.ventas?r.bruta/r.ventas:0;const porCat={};items.forEach(i=>{porCat[i.categoria]=(porCat[i.categoria]||0)+i.monto});
   const prev=gastosMes(addMonth(m,-1));const maxC=Math.max(1,...Object.values(porCat));
-  const vars=Object.entries(doc.variables||{}).map(([id,x])=>({...x,id})).sort((a,b)=>b.ts-a.ts),GD=gastosDet(m),tf=GD.tf,tv=GD.libre,vf=vars.filter(x=>x.factura).reduce((s,x)=>s+x.monto,0);
+  const vars=Object.entries(doc.variables||{}).map(([id,x])=>({...x,id})).filter(g=>!(g.compra&&S.compras[g.compra])).sort((a,b)=>b.ts-a.ts),GD=gastosDet(m),tf=GD.tf,tv=GD.libre,vf=vars.filter(x=>x.factura).reduce((s,x)=>s+x.monto,0);
   const pagF=k=>(GD.pag[k]||[]).reduce((s,g)=>s+(+g.monto||0),0);
   const vLink=vars.filter(g=>fijoDe(g,items0)),vSuel=vars.filter(g=>!fijoDe(g,items0));
   return `<div class="head"><div><h1>Gastos</h1><p class="sub">Fijos (alquiler, luz, sueldos) y variables (lo que se paga en el día, cargado desde la caja o desde acá).</p></div>
@@ -1974,6 +1974,7 @@ const ACT={
   editcompra:el=>{const c=S.compras[el.dataset.id];if(!c)return;closeModal();c.tipo==='media'?mediaResModal(el.dataset.id):mercModal(el.dataset.id)},
   delcompra:el=>{const id=el.dataset.id,c=S.compras[id];if(!c)return;
     confirmModal(c.tipo==='media'?'Eliminar desposte':'Eliminar compra','Se descuenta del stock lo que sumó esta compra'+(c.pago==='cc'?' y se borra la deuda con '+esc(provName(c.proveedor)):' y se borra el pago de la caja')+'. No se puede deshacer.','Eliminar',()=>{revertirCompra(id);removeDoc('compras',id);
+      if(c.gasto){const m=(c.fecha||'').slice(0,7),gd=S.gastos[m];if(gd&&gd.variables&&gd.variables[c.gasto]){const d=clone(gd);delete d.variables[c.gasto];replaceDoc('gastos',m,d)}}
       quitarRef(id);toast('Eliminado. Stock y cuentas corregidos.')},true)},
   editprecio:el=>{const p=prod(el.dataset.id);M={pid:p.id};openModal(`<h2>${esc(p.nombre)}</h2><p class="muted" style="margin-top:-6px">Costo ${p.costo?money(p.costo):'sin cargar'} por ${p.unidad==='u'?'unidad':'kilo'}</p>
     <label class="f"><span>Precio de venta</span><input id="ep-v" class="qv" type="number" min="0" step="10" value="${p.precio}" autofocus></label><div class="qcalc" id="ep-m"></div>
@@ -2017,7 +2018,7 @@ const ACT={
       x={descripcion:c+' - '+e,tipo:'sueldo',empleado:e,concepto:c,factura:false}}
     else{const d=$('#gv-d').value.trim(),fa=$('#gv-fa').value;if(d.length<2||v<=0){toast('Cargá la descripción y el monto.');return}if(fa===''){toast('Elegí si tiene factura o no.');return}x={descripcion:d,factura:fa==='1'}}
     const m=fe.slice(0,7);save('gastos',m,{mes:m,variables:{['gp-'+uid()]:Object.assign({ts:Date.now(),fecha:fe,monto:Math.round(v),medio:$('#gv-me').value,caja:''},x)}});closeModal();toast(su?'Pago de sueldo guardado.':tp==='alquiler'?'Pago de alquiler guardado.':'Gasto variable guardado.')},
-  rmgvar:el=>{const id=el.dataset.id,m=ui.mesG,g=((S.gastos[m]||{}).variables||{})[id];if(!g)return;confirmModal('Borrar gasto','Se borra "'+esc(g.descripcion)+'" por '+money(g.monto)+'.'+(g.insumo&&prod(g.insumo)?' También se descuenta del stock de '+esc(prod(g.insumo).nombre)+'.':''),'Borrar',()=>{const doc=clone(S.gastos[m]);delete doc.variables[id];replaceDoc('gastos',m,doc);if(g.insumo&&+g.cant&&prod(g.insumo))addStock(g.insumo,-g.cant)},true)},
+  rmgvar:el=>{const id=el.dataset.id,m=ui.mesG,g=((S.gastos[m]||{}).variables||{})[id];if(!g)return;confirmModal('Borrar gasto','Se borra "'+esc(g.descripcion)+'" por '+money(g.monto)+'.'+(g.insumo&&prod(g.insumo)?' También se descuenta del stock de '+esc(prod(g.insumo).nombre)+'.':'')+(g.compra&&S.compras[g.compra]?' También se borra la compra y se descuenta del stock lo que sumó.':''),'Borrar',()=>{const doc=clone(S.gastos[m]);delete doc.variables[id];replaceDoc('gastos',m,doc);if(g.insumo&&+g.cant&&prod(g.insumo))addStock(g.insumo,-g.cant);if(g.compra&&S.compras[g.compra]){revertirCompra(g.compra);removeDoc('compras',g.compra)}},true)},
   editgasto:el=>{const m=ui.mesG,it=((S.gastos[m]||{}).items||{})[el.dataset.id];if(!it)return;M={gid:el.dataset.id};
     openModal(`<h2>Editar gasto fijo</h2><p class="muted" style="margin-top:-6px">${mesLabel(m)}</p><label class="f"><span>Concepto</span><input id="g-c" value="${esc(it.concepto)}"></label><div class="g2"><label class="f"><span>Categoría</span><select id="g-cat">${GCATS.concat(GCATS.includes(it.categoria)?[]:[it.categoria]).map(c=>`<option ${c===it.categoria?'selected':''}>${esc(c)}</option>`).join('')}</select></label><label class="f"><span>Monto mensual</span><input id="g-m" type="number" min="0" step="1000" value="${it.monto}"></label></div><div class="md-foot"><button class="btn" data-a="close">Cancelar</button><button class="btn pri" data-a="saveeditgasto">Guardar cambios</button></div>`)},
   saveeditgasto:()=>{const c=$('#g-c').value.trim(),v=num($('#g-m').value);if(!c||v<=0){toast('Cargá el concepto y el monto.');return}const m=ui.mesG;save('gastos',m,{items:{[M.gid]:{concepto:c,categoria:$('#g-cat').value,monto:Math.round(v)}}});closeModal();toast('Gasto fijo corregido.')},
