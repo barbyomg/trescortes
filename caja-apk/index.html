@@ -1,5 +1,5 @@
 <!doctype html>
-<!--caja-apk:20261202-1346-->
+<!--caja-apk:20261202-2255-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -602,7 +602,7 @@ function renderStatus() {
   }
   if (t) {
     const pend = pendientes();
-    t.innerHTML = [["vender", "Vender"], ["ventas", "Ventas"], ["gastos", "Gastos"], ["milas", "Milanesas"], ["cierre", "Cierre"]].concat(canEdit() ? [["productos", "Productos"]] : []).map((x) => '<a href="#' + x[0] + '" class="' + (ui.view === x[0] ? "on" : "") + '">' + x[1] + (x[0] === "ventas" && pend ? "<i>" + pend + "</i>" : "") + "</a>").join("");
+    t.innerHTML = [["vender", "Vender"], ["ventas", "Ventas"], ["gastos", "Gastos"], ["milas", "Elaborados"], ["cierre", "Cierre"]].concat(canEdit() ? [["productos", "Productos"]] : []).map((x) => '<a href="#' + x[0] + '" class="' + (ui.view === x[0] ? "on" : "") + '">' + x[1] + (x[0] === "ventas" && pend ? "<i>" + pend + "</i>" : "") + "</a>").join("");
   }
 }
 function renderBody() {
@@ -754,7 +754,7 @@ function cliSugHtml() {
   const q = normNom(ui.cliNom), l = Object.keys(cat.clientes).map((id) => [id, cat.clientes[id].nombre]).filter((x) => !q || normNom(x[1]).indexOf(q) >= 0).sort((a, b) => String(a[1]).localeCompare(b[1])).slice(0, 8), nuevo = q && !cliPorNombre(ui.cliNom);
   return l.map((x) => '<button class="chip' + (ui.cliente === x[0] ? " on" : "") + '" data-a="clipick" data-v="' + x[0] + '">' + esc(x[1]) + "</button>").join("") + (nuevo ? '<span class="small muted" style="align-self:center">Cliente nuevo: se agrega al cobrar</span>' : "");
 }
-const esMila = (p) => /mila/i.test(String(p.nombre || ""));
+const esMila = (p) => /mila|picada/i.test(String(p.nombre || ""));
 function milasHtml() {
   const ps = prodList(), dests = ps.filter(esMila), cortes = ps.filter((p) => ["Vacuno", "Cerdo", "Pollo"].indexOf(p.cat) >= 0 && !esMila(p));
   ui.mRows || (ui.mRows = [{ pid: "", kg: "" }]), (!ui.mDest || !cat.productos[ui.mDest]) && (ui.mDest = dests.length ? dests[0].id : "");
@@ -762,7 +762,7 @@ function milasHtml() {
   return dests.length ? '<div class="box"><div class="lbl" style="margin-top:0">Carne usada para</div><div class="chips">' + dests.map((p) => '<button class="chip' + (ui.mDest === p.id ? " on" : "") + '" data-a="mdest" data-v="' + p.id + '">' + esc(p.nombre) + "</button>").join("") + "</div>" + ui.mRows.map((r, k) => '<div style="display:flex;gap:8px;align-items:flex-end;margin-top:8px"><label class="f" style="flex:2;margin:0"><span>' + (k ? "" : "Corte") + '</span><select class="mcorte" data-k="' + k + '"><option value="">Eleg\xED el corte</option>' + ["Vacuno", "Cerdo", "Pollo"].map((c) => {
     const g = cortes.filter((p) => p.cat === c);
     return g.length ? '<optgroup label="' + c + '">' + g.map((p) => '<option value="' + p.id + '"' + (r.pid === p.id ? " selected" : "") + ">" + esc(p.nombre) + "</option>").join("") + "</optgroup>" : "";
-  }).join("") + '</select></label><label class="f" style="flex:1;margin:0"><span>' + (k ? "" : "Kilos") + '</span><input class="mkg" data-k="' + k + '" type="number" inputmode="decimal" step="0.001" min="0" placeholder="0" value="' + esc(r.kg) + '"></label>' + (ui.mRows.length > 1 ? '<button class="btn ghost sm" data-a="mrm" data-k="' + k + '" aria-label="Quitar">\xD7</button>' : "") + "</div>").join("") + '<button class="chip" data-a="madd" style="margin-top:10px">+ Otro corte</button><div class="kv" style="margin-top:10px"><span>Total</span><b class="num" id="mtot">' + qty(r3(ui.mRows.reduce((s, r) => s + num(r.kg), 0)), "kg") + '</b></div><button class="btn pri big" style="margin-top:12px" data-a="msave">Guardar carne usada</button></div><div class="lbl">Cargado hoy</div>' + (lst.length ? '<div class="box">' + lst.map((e) => '<div class="kv"><span>' + hhmm(e.ts) + " \xB7 " + esc((cat.productos[e.destino] || {}).nombre || "") + '<br><small class="muted">' + e.cortes.map((c) => esc(c.nombre) + " " + qty(c.kg, "kg")).join(" \xB7 ") + " " + st(e) + (e.err ? " " + esc(e.err) : "") + '</small></span><b class="num">' + qty(e.kg, "kg") + "</b></div>").join("") + "</div>" : '<div class="empty">Todav\xEDa no se carg\xF3 carne para milanesas hoy.</div>') : '<div class="box"><p>No hay productos de milanesa cargados. Pedile al due\xF1o que cree "Milanesas de carne", "de pollo" o "de cerdo" en el panel.</p></div>';
+  }).join("") + '</select></label><label class="f" style="flex:1;margin:0"><span>' + (k ? "" : "Kilos") + '</span><input class="mkg" data-k="' + k + '" type="number" inputmode="decimal" step="0.001" min="0" placeholder="0" value="' + esc(r.kg) + '"></label>' + (ui.mRows.length > 1 ? '<button class="btn ghost sm" data-a="mrm" data-k="' + k + '" aria-label="Quitar">\xD7</button>' : "") + "</div>").join("") + '<button class="chip" data-a="madd" style="margin-top:10px">+ Otro corte</button><div class="kv" style="margin-top:10px"><span>Total</span><b class="num" id="mtot">' + qty(r3(ui.mRows.reduce((s, r) => s + num(r.kg), 0)), "kg") + '</b></div><button class="btn pri big" style="margin-top:12px" data-a="msave">Guardar carne usada</button></div><div class="lbl">Cargado hoy</div>' + (lst.length ? '<div class="box">' + lst.map((e) => '<div class="kv"><span>' + hhmm(e.ts) + " \xB7 " + esc((cat.productos[e.destino] || {}).nombre || "") + '<br><small class="muted">' + e.cortes.map((c) => esc(c.nombre) + " " + qty(c.kg, "kg")).join(" \xB7 ") + " " + st(e) + (e.err ? " " + esc(e.err) : "") + '</small></span><b class="num">' + qty(e.kg, "kg") + "</b></div>").join("") + "</div>" : '<div class="empty">Todav\xEDa no se carg\xF3 carne para elaborados hoy.</div>') : '<div class="box"><p>No hay productos elaborados cargados. Pedile al due\xF1o que cree las milanesas o la picada en el panel.</p></div>';
 }
 function mixSum() {
   return (ui.mix || []).reduce((s, x) => s + num(x.monto), 0);
@@ -1288,7 +1288,7 @@ const ACT = {
   msave: () => {
     const d = cat.productos[ui.mDest];
     if (!d) {
-      toast("Eleg\xED para qu\xE9 milanesa es.");
+      toast("Eleg\xED para qu\xE9 producto es.");
       return;
     }
     const cs = ui.mRows.filter((r) => r.pid && num(r.kg) > 0).map((r) => ({ pid: r.pid, nombre: (cat.productos[r.pid] || {}).nombre || "", kg: r3(num(r.kg)) }));
