@@ -995,7 +995,7 @@ function refXlsPrev(filas){const A=M.refA,vac=prodList().filter(p=>p.cat===A&&!e
     <label class="f"><span>Peso total comprado (kg de la media o del cajón, con hueso)</span><input id="ref-peso" type="number" inputmode="decimal" min="0" step="0.1" value="${peso||''}" placeholder="Ej: 103"></label>`:'<p class="small neg-v">No encontré renglones con corte y kilos.</p>'}
 function refGuardar(A,cortesKg){const r=despRef(A);if(!r)return;const c={};Object.entries(cortesKg).forEach(([pid,k])=>{if(k>0)c[pid]=k/r.kg});
   if(Object.values(c).reduce((s,v)=>s+v,0)>1.0001){toast('Los cortes suman más que el peso de la referencia.');render();return}
-  const nr={fuente:r.fuente,fecha:r.fecha,kg:r.kg,animal:A,cortes:c,editada:Date.now()};save('config','negocio',{despieceRefs:{[A]:null}});save('config','negocio',{despieceRefs:{[A]:nr}});if(A==='Vacuno')save('config','negocio',{despieceRef:null});toast('Referencia guardada.')}
+  const nr={fuente:r.fuente,fecha:r.fecha,kg:r.kg,animal:A,cortes:c,editada:Date.now()};setRefA(A,nr);toast('Referencia guardada.')}
 function cmediaModal(editId,an){const ed=editId&&S.compras[editId];const A=an||(ed?anim(ed):(ui.animal||'Vacuno'));ui.animal=A;const pol=A==='Pollo';M={editId:ed?editId:null,animal:A,pxc:pol&&ed?!!ed.porCajon:pol};
   const last=Object.values(S.compras).filter(c=>c.tipo==='media'&&anim(c)===A).sort((a,b)=>b.ts-a.ts)[0];
   openModal(`<h2>${ed?'Editar compra':A==='Pollo'?'Comprar pollo':A==='Cerdo'?'Comprar cerdo':'Comprar media res'}</h2><p class="small muted" style="margin-top:-6px">${pol?'Cuántos cajones y el precio':'Solo los kilos y el precio'}. Los cortes entran solos al stock con el despiece de referencia${despRef(A)?'':' (todavía no hay una para '+A.toLowerCase()+': cargala en Despostes)'}.</p>
@@ -1446,7 +1446,9 @@ const anim=c=>(c&&c.animal)||'Vacuno';
 function despRef(a){a=a||'Vacuno';const n=((S.config||{}).negocio||{});const r=(n.despieceRefs||{})[a]||(a==='Vacuno'?n.despieceRef:null);if(r&&r.cortes&&Object.keys(r.cortes).length)return r;
   const c=Object.entries(S.compras).filter(([,x])=>x.tipo==='media'&&!x.sinDesposte&&anim(x)===a&&!x.estimado&&x.despiece&&x.kg>0).sort((a,b)=>b[1].ts-a[1].ts)[0];return c?refDe(c[0],c[1]):null}
 function refDe(id,c){const cortes={};Object.entries(c.despiece||{}).forEach(([pid,x])=>{if(x.kg>0)cortes[pid]=x.kg/c.kg});return {fuente:id,fecha:c.fecha,kg:c.kg,animal:anim(c),cortes}}
-function setRefDe(id,c){const a=anim(c);save('config','negocio',{despieceRefs:{[a]:null}});save('config','negocio',{despieceRefs:{[a]:refDe(id,c)}});if(a==='Vacuno')save('config','negocio',{despieceRef:null})}
+/* Guarda la referencia de un animal en una sola escritura (dos escrituras seguidas pueden llegar desordenadas y borrarla) */
+function setRefA(a,nr){const n=clone(((S.config||{}).negocio)||{});n.despieceRefs={...(n.despieceRefs||{}),[a]:nr};if(a==='Vacuno')n.despieceRef=null;return replaceDoc('config','negocio',n)}
+function setRefDe(id,c){setRefA(anim(c),refDe(id,c))}
 function quitarRef(id){const n=((S.config||{}).negocio||{});Object.entries(n.despieceRefs||{}).forEach(([a,r])=>{if(r&&r.fuente===id)save('config','negocio',{despieceRefs:{[a]:null}})});if(n.despieceRef&&n.despieceRef.fuente===id)save('config','negocio',{despieceRef:null})}
 function refRend(r){return Object.values(r.cortes).reduce((s,v)=>s+v,0)}
 /* Compra contra venta: desde el desposte hasta el día anterior al siguiente (o hoy) */
@@ -1891,7 +1893,7 @@ const ACT={
   refxlsok:()=>{const A=M.refA,sum=M.filas||{},peso=num(($('#ref-peso')||{}).value),util=Object.values(sum).reduce((s,v)=>s+v,0);
     if(!Object.keys(sum).length){toast('Primero elegí el archivo o pegá las columnas.');return}if(!(peso>0)){toast('Cargá el peso total comprado.');$('#ref-peso').focus();return}if(util>peso){toast('Los cortes suman más que el peso total. Revisá el peso.');return}
     const c={};Object.entries(sum).forEach(([pid,k])=>{if(k>0)c[pid]=k/peso});const nr={fuente:'excel',fecha:ymd(),kg:r3(peso),animal:A,cortes:c};
-    save('config','negocio',{despieceRefs:{[A]:null}});save('config','negocio',{despieceRefs:{[A]:nr}});if(A==='Vacuno')save('config','negocio',{despieceRef:null});closeModal();toast('Referencia de '+A.toLowerCase()+' importada: '+Object.keys(c).length+' cortes, rinde '+pct(util/peso)+'.',4500)},
+    setRefA(A,nr);closeModal();toast('Referencia de '+A.toLowerCase()+' importada: '+Object.keys(c).length+' cortes, rinde '+pct(util/peso)+'.',4500)},
   mrcompra:()=>{const b=$('#mr-compra');if(b)b.hidden=false},
   dpanim:el=>{ui.dpAnim=el.dataset.v;render()},
   dpelegir:el=>{const A=el.dataset.v,mes=ym(),L=Object.entries(S.compras).filter(([,c])=>c.tipo==='media'&&!c.sinDesposte&&anim(c)===A&&(c.fecha||'').startsWith(mes)).sort((a,b)=>(b[1].fecha||'').localeCompare(a[1].fecha||'')||b[1].ts-a[1].ts);
