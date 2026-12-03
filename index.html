@@ -937,7 +937,7 @@ VIEWS.stock=()=>{
   <div><span class="sl">Valor a precio de venta</span><span class="sv">${money(vv)}</span></div>
   <div><span class="sl">Con stock bajo</span><span class="sv ${low?'neg-v':''}">${low}</span></div></div>
   <div class="chips">${['Todos',...CATS].map(c=>`<button class="chip ${ui.stockCat===c?'on':''}" data-a="stockcat" data-v="${c}">${c}</button>`).join('')}</div>
-  ${ps.length?`<div class="tw"><table><thead><tr><th>Producto</th><th class="hm">Categoría</th><th class="n">Stock</th><th class="n hm">Mínimo</th><th class="n hm">Costo</th><th class="n hm">Valor al costo</th><th>Estado</th></tr></thead><tbody>${ps.map(p=>{const st=+p.stock||0,mi=+p.minimo||0;return `<tr class="click" data-a="editprod" data-id="${p.id}"><td>${esc(p.nombre)}${p.plu?` <span class="small muted">PLU ${esc(p.plu)}</span>`:''}</td><td class="hm">${esc(p.cat)}</td><td class="n">${qty(st,p.unidad)}</td><td class="n hm">${mi?qty(mi,p.unidad):'—'}</td><td class="n hm">${p.costo?money(p.costo):'—'}</td><td class="n hm">${money(Math.max(0,st)*(+p.costo||0))}</td><td>${st<=0?'<span class="b bad">Sin stock</span>':st<=mi?'<span class="b warn">Bajo</span>':'<span class="b ok">OK</span>'}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="box muted">No hay productos en esta categoría.</div>'}`;
+  ${ps.length?`<div class="tw"><table><thead><tr><th>Producto</th><th class="hm">Categoría</th><th class="n">Stock</th><th class="n hm">Mínimo</th><th class="n hm">Costo</th><th class="n hm">Valor al costo</th><th>Estado</th></tr></thead><tbody>${ps.map(p=>{const st=+p.stock||0,mi=+p.minimo||0;return `<tr class="click" data-a="editprod" data-id="${p.id}"><td>${esc(p.nombre)}${p.plu?` <span class="small muted">PLU ${esc(p.plu)}</span>`:''}</td><td class="hm">${esc(p.cat)}</td><td class="n">${p.desdeRef?'<span class="small muted">Del cajón de '+esc(p.desdeRef.toLowerCase())+'</span>':qty(st,p.unidad)}</td><td class="n hm">${mi?qty(mi,p.unidad):'—'}</td><td class="n hm">${p.costo?money(p.costo):'—'}</td><td class="n hm">${money(Math.max(0,st)*(+p.costo||0))}</td><td>${p.desdeRef?'':st<=0?'<span class="b bad">Sin stock</span>':st<=mi?'<span class="b warn">Bajo</span>':'<span class="b ok">OK</span>'}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="box muted">No hay productos en esta categoría.</div>'}`;
 };
 
 function insUltCompra(pid){let u=null;const ver=(f,ts,cant,monto,prov)=>{if(!u||f>u.f||(f===u.f&&ts>u.ts))u={f,ts:ts||0,cant,monto,prov}};
@@ -1768,7 +1768,7 @@ const ACT={
   verticket:el=>{const d=S.ventas[el.dataset.f];const t=d&&d.tickets&&d.tickets[el.dataset.id];if(t)showReceipt({...t,id:el.dataset.id,fecha:el.dataset.f},0)},
   anular:el=>{const f=el.dataset.f,id=el.dataset.id;confirmModal('Anular venta','La venta deja de contar en caja y reportes, y el stock vuelve a sumarse.','Anular venta',()=>{
     const t=S.ventas[f].tickets[id];save('ventas',f,{tickets:{[id]:{anulado:true,anuladoTs:Date.now()}}});
-    (t.items||[]).forEach(i=>addStock(i.pid,i.cant));
+    (t.items||[]).forEach(i=>{if(i.partes&&typeof i.partes==='object')Object.entries(i.partes).forEach(([pid,k])=>addStock(pid,+k||0));else addStock(i.pid,i.cant)});
     if(t.cliente&&S.clientes[t.cliente])save('clientes',t.cliente,{movs:{['an'+id]:{ts:Date.now(),fecha:ymd(),tipo:'anulacion',monto:-t.total,desc:'Anulación ticket '+t.n}}});
     toast('Venta anulada.')})},
   print:()=>{if(POS){if(M.printJob)posPrint(M.printJob);else POS.printPage(document.title);return}
