@@ -841,7 +841,7 @@ VIEWS.caja=()=>{
   const dia=ui.cajaDia,c=cajaCalc(dia),r=resumen(dia,dia),pm=r.pm||{};
   const tipoL={ingreso:'Ingreso',egreso:'Gasto',retiro:'Retiro',cobro:'Cobro de fiado',pago:'Pago a proveedor'};
   const aps=Object.values(S.aperturas||{}).filter(a=>a.dia===dia).sort((a,b)=>a.ts-b.ts),ap=aps.reduce((s,a)=>s+(+a.monto||0),0);
-  const gc=[];Object.values((S.gastos[dia.slice(0,7)]||{}).variables||{}).forEach(g=>{if(g.caja&&g.medio==='caja'&&(g.fecha||ymd(new Date(g.ts)))===dia)gc.push(g)});gc.sort((a,b)=>a.ts-b.ts);
+  const gc=[],gl=[];Object.entries((S.gastos[dia.slice(0,7)]||{}).variables||{}).forEach(([id,g])=>{if(g.caja&&(g.fecha||ymd(new Date(g.ts)))===dia){gl.push({...g,id});if(g.medio==='caja')gc.push(g)}});gc.sort((a,b)=>a.ts-b.ts);gl.sort((a,b)=>a.ts-b.ts);
   const gcT=gc.reduce((s,g)=>s+(+g.monto||0),0),ef=pm.efectivo||0,esp=ap+ef-gcT;
   const cis=Object.entries(S.cierres||{}).map(([id,x])=>({...x,id})).filter(x=>ciDia(x)===dia),ci=cis.find(x=>x.contado!=null)||cis[0];
   const otros=['debito','credito','qr','mp','transferencia'].filter(k=>pm[k]),totOtros=otros.reduce((s,k)=>s+pm[k],0);
@@ -864,6 +864,8 @@ VIEWS.caja=()=>{
     </tbody></table></div></div>
     <div><h3 style="margin-top:0">Otros medios</h3><div class="tw"><table><tbody>${otros.length?otros.map(k=>`<tr><td>${MEDIOS[k]}</td><td class="n">${money(pm[k])}</td></tr>`).join('')+`<tr class="tot"><td>Total</td><td class="n">${money(totOtros)}</td></tr>`:'<tr><td class="muted">Hoy no hubo cobros con tarjeta, QR ni transferencia.</td></tr>'}${pm.cc?`<tr><td>Fiado</td><td class="n">${money(pm.cc)}</td></tr>`:''}</tbody></table></div></div>
   </div>
+  <h3 style="margin-top:22px">Gastos cargados en la caja</h3>
+  ${gl.length?`<div class="tw"><table><thead><tr><th>Hora</th><th>Gasto</th><th>Se pagó con</th><th class="n">Monto</th><th></th></tr></thead><tbody>${gl.map(g=>`<tr><td>${fhr(g.ts)}</td><td>${esc(g.descripcion)}</td><td>${g.medio==='caja'?'Efectivo de caja':g.medio==='transferencia'?'Transferencia':'Otro medio'}</td><td class="n">${money(g.monto)}</td><td class="n"><div style="display:flex;gap:8px;justify-content:flex-end;align-items:center"><button class="btn sm" data-a="cjeditg" data-id="${g.id}" data-m="${dia.slice(0,7)}">Editar</button><button class="x" data-a="cjrmg" data-id="${g.id}" data-m="${dia.slice(0,7)}" aria-label="Borrar">×</button></div></td></tr>`).join('')}</tbody></table></div>`:'<div class="box muted">No se cargaron gastos en la caja este día.</div>'}
   `;
 };
 
@@ -2022,6 +2024,8 @@ const ACT={
   editgasto:el=>{const m=ui.mesG,it=((S.gastos[m]||{}).items||{})[el.dataset.id];if(!it)return;M={gid:el.dataset.id};
     openModal(`<h2>Editar gasto fijo</h2><p class="muted" style="margin-top:-6px">${mesLabel(m)}</p><label class="f"><span>Concepto</span><input id="g-c" value="${esc(it.concepto)}"></label><div class="g2"><label class="f"><span>Categoría</span><select id="g-cat">${GCATS.concat(GCATS.includes(it.categoria)?[]:[it.categoria]).map(c=>`<option ${c===it.categoria?'selected':''}>${esc(c)}</option>`).join('')}</select></label><label class="f"><span>Monto mensual</span><input id="g-m" type="number" min="0" step="1000" value="${it.monto}"></label></div><div class="md-foot"><button class="btn" data-a="close">Cancelar</button><button class="btn pri" data-a="saveeditgasto">Guardar cambios</button></div>`)},
   saveeditgasto:()=>{const c=$('#g-c').value.trim(),v=num($('#g-m').value);if(!c||v<=0){toast('Cargá el concepto y el monto.');return}const m=ui.mesG;save('gastos',m,{items:{[M.gid]:{concepto:c,categoria:$('#g-cat').value,monto:Math.round(v)}}});closeModal();toast('Gasto fijo corregido.')},
+  cjeditg:el=>{ui.mesG=el.dataset.m;ACT.editgvar(el)},
+  cjrmg:el=>{ui.mesG=el.dataset.m;ACT.rmgvar(el)},
   editgvar:el=>{const m=ui.mesG,g=((S.gastos[m]||{}).variables||{})[el.dataset.id];if(!g)return;M={vid:el.dataset.id};
     openModal(`<h2>Editar gasto</h2><p class="muted" style="margin-top:-6px">${g.caja?'Cargado en la caja '+esc(g.caja):'Cargado en el panel'}${g.tipo?' · '+({sueldo:'Sueldo',alquiler:'Alquiler',mercaderia:'Mercadería'}[g.tipo]||''):''}</p>
     <label class="f"><span>Descripción</span><input id="ge-d" value="${esc(g.descripcion)}"></label>
