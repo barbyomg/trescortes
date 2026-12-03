@@ -103,6 +103,7 @@ label.chk{display:flex;gap:9px;align-items:center;margin-bottom:12px;font-size:1
 .pend{list-style:none;margin:0;padding:0}.pend li a{display:grid;grid-template-columns:12px 1fr auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
 .pend li:last-child a{border-bottom:0}.pend .dot{width:10px;height:10px;border-radius:50%;background:#c9b9a3}.pend .dot.warn{background:#d39a2c}.pend .dot.bad{background:#b3261e}.pend .chev{color:var(--muted,#7a7066);font-size:20px}
 @media (max-width:900px){.hk{grid-template-columns:1fr}.hk>div{border-left:0;border-top:1px solid var(--line)}.hk>div:first-child{border-top:0}.hgrid{grid-template-columns:1fr}}
+[hidden]{display:none!important}
 .strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--sh1);margin-bottom:8px}
 .strip>div{padding:16px 20px;border-right:1px solid var(--line);margin-right:-1px}
 .sv{font:600 31px/1.1 var(--fd);font-variant-numeric:tabular-nums;display:block;margin-top:2px}
@@ -1759,14 +1760,14 @@ const ACT={
   reclimpiar:()=>{ui.rec={};render()},
   nuevoins:el=>{const id=(el&&el.dataset&&el.dataset.id)||'',p=id?prod(id)||{}:{};M.insId=id;openModal(`<h2>${id?'Editar insumo':'Agregar insumo'}</h2><p class="small muted" style="margin-top:-6px">Mercadería para elaborar (huevos, pan rallado, condimentos). No se vende en la caja.</p>
     <label>Nombre<input id="i-nom" placeholder="Ej: Huevos" value="${esc(p.nombre||'')}"></label>
-    <div class="g2"><label>Se cuenta por<select id="i-uni"><option value="kg" ${p.unidad!=='u'?'selected':''}>Kilos</option><option value="u" ${p.unidad==='u'?'selected':''}>Unidades</option></select></label><label>Nombre de la unidad<input id="i-ulbl" placeholder="Ej: maples, paquetes" value="${esc(p.ulbl||'')}"></label></div>
-    <div class="g2"><label>Se compra por <span class="small muted">(opcional)</span><input id="i-cnom" placeholder="Ej: cajón" value="${esc(p.compraNom||'')}"></label><label>¿Cuántas unidades trae?<input id="i-cx" type="number" inputmode="decimal" min="0" placeholder="Ej: 12" value="${+p.compraX>1?p.compraX:''}"></label></div>
+    <div class="g2"><label>Se cuenta por<select id="i-uni"><option value="kg" ${p.unidad!=='u'?'selected':''}>Kilos</option><option value="u" ${p.unidad==='u'?'selected':''}>Unidades</option></select></label><label id="i-uw" ${p.unidad==='u'?'':'hidden'}>Nombre de la unidad<input id="i-ulbl" placeholder="Ej: maples, paquetes" value="${esc(p.ulbl||'')}"></label></div>
+    <div class="g2" id="i-cw" ${p.unidad==='u'?'':'hidden'}><label>Se compra por <span class="small muted">(opcional)</span><input id="i-cnom" placeholder="Ej: cajón" value="${esc(p.compraNom||'')}"></label><label>¿Cuántas unidades trae?<input id="i-cx" type="number" inputmode="decimal" min="0" placeholder="Ej: 12" value="${+p.compraX>1?p.compraX:''}"></label></div>
     <label>Se usa en<select id="i-uso"><option value="">Todos los elaborados (milanesas y hamburguesas)</option><option value="milas" ${p.uso==='milas'?'selected':''}>Solo milanesas</option></select></label>
-    <div class="g2"><label>Costo por unidad o kg<input id="i-costo" type="number" inputmode="decimal" min="0" placeholder="0" value="${p.costo||''}"></label>${id?'':`<label>Cantidad que hay ahora<input id="i-stock" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0"></label>`}</div>
-    <p class="small muted">Ejemplo: Huevos, se cuenta por unidades (maples), se compra por cajón que trae 12. En la caja cargan cajones y el stock suma maples. El costo se actualiza solo con cada compra.</p>
+    <div class="g2"><label><span id="i-cl">${p.unidad==='u'?'Costo por unidad':'Costo por kg'}</span><input id="i-costo" type="number" inputmode="decimal" min="0" placeholder="0" value="${p.costo||''}"></label>${id?'':`<label>Cantidad que hay ahora<input id="i-stock" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0"></label>`}</div>
+    <p class="small muted" id="i-ej">${p.unidad==='u'?'Ejemplo: Huevos, se cuenta por maples y se compra por cajón que trae 12. En la caja cargan cajones y el stock suma maples.':'En la caja cargan los kilos que vinieron.'} El costo se actualiza solo con cada compra.</p>
     <div class="md-foot"><button class="btn" data-a="close">Cancelar</button><button class="btn pri" data-a="saveins">${id?'Guardar':'Agregar'}</button></div>`)},
   saveins:()=>{const id=M.insId,n=$('#i-nom').value.trim();if(!n){toast('Poné el nombre del insumo.');return}if(prodList().some(p=>p.id!==id&&norm(p.nombre)===norm(n))){toast('Ya existe un producto con ese nombre.');return}
-    const cx=num($('#i-cx').value),cn=$('#i-cnom').value.trim(),uni=$('#i-uni').value;
+    const uni=$('#i-uni').value,cx=uni==='u'?num($('#i-cx').value):0,cn=$('#i-cnom').value.trim();
     const d={nombre:n,cat:'Insumos',unidad:uni,ulbl:uni==='u'?$('#i-ulbl').value.trim():'',compraNom:cx>1?(cn||'bulto'):'',compraX:cx>1?cx:0,uso:$('#i-uso').value,costo:num($('#i-costo').value)};
     if(id)save('productos',id,d);else save('productos',uid(),{...d,precio:0,stock:r3(num($('#i-stock').value)),minimo:0,activo:true,alta:ymd()});closeModal();toast(id?'Insumo guardado.':'Insumo agregado.')},
   recguardar:()=>{const c=recCalc();if(!c.n){toast('Cargá lo que pesaste en al menos un producto.');return}
@@ -1990,6 +1991,7 @@ document.addEventListener('input',e=>{const t=e.target;
   if($('#modal').contains(t)&&M.onInput)M.onInput(e);
 });
 document.addEventListener('change',e=>{const t=e.target;
+  if(t.id==='i-uni'){const u=t.value==='u';$('#i-cl').textContent=u?'Costo por unidad':'Costo por kg';$('#i-uw').hidden=!u;$('#i-cw').hidden=!u;$('#i-ej').textContent=(u?'Ejemplo: Huevos, se cuenta por maples y se compra por cajón que trae 12. En la caja cargan cajones y el stock suma maples.':'En la caja cargan los kilos que vinieron.')+' El costo se actualiza solo con cada compra.';return}
   if(t.id==='gv-t'&&M.onInput){M.onInput(e);return}
   if(t.classList&&t.classList.contains('gvfijo')){const m=ui.mesG;save('gastos',m,{variables:{[t.dataset.id]:{fijo:t.value}}});toast(t.value?'Asociado a '+((((S.gastos[m]||{}).items||{})[t.value])||{}).concepto+'.':'Queda como gasto suelto.');closeModal();render();return}
   if(t.id==='rc-frec'){const d=$('#rc-dia');if(d)d.innerHTML=rcDiaOpts(t.value,t.value==='mensual'?1:1);return}
