@@ -750,7 +750,7 @@ VIEWS.panel=()=>{
   const dias=[];for(let k=13;k>=0;k--){const d=masDias(h,-k);dias.push({d,v:resumen(d,d).ventas})}const mx=Math.max(1,...dias.map(x=>x.v));
   const dsem=['D','L','M','M','J','V','S'];
   /* pendientes */
-  const low=prodList().filter(p=>p.cat!=='Insumos'&&(+p.minimo||0)>0&&(+p.stock||0)<=p.minimo);
+  const low=prodList().filter(p=>p.cat!=='Insumos'&&!p.desde&&!p.desdeRef&&(+p.minimo||0)>0&&(+p.stock||0)<=p.minimo);
   const fiado=Object.values(S.clientes).reduce((s,x)=>s+Math.max(0,saldo(x.movs)),0);
   const deuda=Object.values(S.proveedores).reduce((s,x)=>s+Math.max(0,saldo(x.movs)),0);
   const GD=gastosDet(ym()),faltaF=Object.entries(GD.items).reduce((s,[k,x])=>s+Math.max(0,(+x.monto||0)-(GD.pag[k]||[]).reduce((a,g)=>a+(+g.monto||0),0)),0);
@@ -870,7 +870,7 @@ VIEWS.caja=()=>{
 /* ---------- Recuento de cámara ---------- */
 const esIns=p=>p.cat==='Insumos',REC_EL='Elaboración';
 const qi=(p,n)=>p.unidad==='u'&&p.ulbl?(+n||0).toLocaleString('es-AR',{maximumFractionDigits:2})+' '+p.ulbl:qty(n,p.unidad);
-function recFilas(){const c=ui.recCat||'Vacuno';return prodList().filter(p=>c===REC_EL?esIns(p):c==='Todos'?!esIns(p):p.cat===c)}
+function recFilas(){const c=ui.recCat||'Vacuno';return prodList().filter(p=>!p.desde&&!p.desdeRef).filter(p=>c===REC_EL?esIns(p):c==='Todos'?!esIns(p):p.cat===c)}
 function recCalc(){const out={n:0,falt:0,faltC:0,faltV:0,sob:0,sobC:0,uso:0,usoC:0,nIns:0};const v=ui.rec||{};
   Object.entries(v).forEach(([pid,val])=>{if(val===''||val==null)return;const p=prod(pid);if(!p)return;const d=r3((+p.stock||0)-num(val));out.n++;
     if(esIns(p)){out.nIns++;if(d>0){out.uso+=d;out.usoC+=d*(+p.costo||0)}return}
@@ -929,7 +929,7 @@ VIEWS.stock=()=>{
   const ps=prodList().filter(p=>ui.stockCat==='Todos'||p.cat===ui.stockCat);
   const all=prodList();
   const vc=all.reduce((s,p)=>s+Math.max(0,+p.stock||0)*(+p.costo||0),0),vv=all.reduce((s,p)=>s+Math.max(0,+p.stock||0)*(+p.precio||0),0);
-  const low=all.filter(p=>(+p.minimo||0)>0&&(+p.stock||0)<=p.minimo).length;
+  const low=all.filter(p=>!p.desde&&!p.desdeRef&&(+p.minimo||0)>0&&(+p.stock||0)<=p.minimo).length;
   return `<div class="head"><div><h1>Stock</h1><p class="sub">Inventario por kilo o por unidad. Se descuenta solo con cada venta y suma con cada compra.</p></div>
   <div class="actions"><button class="btn" data-a="go" data-v="recuento">Recuento de stock</button><button class="btn" data-a="merma">Registrar merma o conteo</button><button class="btn pri" data-a="editprod">Nuevo producto</button></div></div>
   <div class="strip"><div><span class="sl">Productos</span><span class="sv">${all.length}</span></div>
@@ -975,8 +975,8 @@ function autoDesposte(A,kg,total){const r=despRef(A);if(!r||!(kg>0))return null;
 function refTablaHtml(A){const r=despRef(A),AN=ANIMALES[A];
   const hd=`<div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><h3 style="margin:0">Despiece de referencia</h3><button class="btn sm" data-a="refxls" data-v="${A}">Importar Excel</button></div><div style="height:8px"></div>`;
   if(!r)return hd+`<div class="box"><span class="b warn">Sin referencia</span> Todavía no hay un despiece de ${A.toLowerCase()}. Despostá una compra de ${A.toLowerCase()} con los cortes pesados (lista de abajo) y queda como referencia.</div>`;
-  const rows=Object.entries(r.cortes||{}).map(([pid,f])=>({pid,p:prod(pid)||{nombre:pid},kg:r3(f*r.kg)})).filter(x=>!esMila(x.p)).sort((a,b)=>b.kg-a.kg),util=rows.reduce((s,x)=>s+x.kg,0);
-  const vta=rows.reduce((s,x)=>s+x.kg*(+x.p.precio||0),0),falt=prodList().filter(p=>p.cat===A&&!esMila(p)&&!(r.cortes||{})[p.id]);
+  const rows=Object.entries(r.cortes||{}).map(([pid,f])=>({pid,p:prod(pid)||{nombre:pid},kg:r3(f*r.kg)})).filter(x=>!esMila(x.p)&&!x.p.desde&&!x.p.desdeRef).sort((a,b)=>b.kg-a.kg),util=rows.reduce((s,x)=>s+x.kg,0);
+  const vta=rows.reduce((s,x)=>s+x.kg*(+x.p.precio||0),0),falt=prodList().filter(p=>p.cat===A&&!esMila(p)&&!p.desde&&!p.desdeRef&&!(r.cortes||{})[p.id]);
   return hd+`<p class="small muted" style="margin:-4px 0 8px">Kilos de cada corte en ${fkg(r.kg)} comprados (base del ${fdc(r.fecha)}). Cambiá los kilos acá: se aplica a las compras nuevas de ${A.toLowerCase()}. Para sacar un corte, ponelo en 0.</p>
   <div class="tw"><table><thead><tr><th>Corte</th><th class="n">Kilos</th><th class="n">% del peso</th><th class="n">Costo/kg</th><th class="n">Precio</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(x.p.nombre)}</td><td class="n"><input class="dk" data-c="refkg" data-an="${A}" data-pid="${x.pid}" type="number" inputmode="decimal" min="0" step="0.01" value="${x.kg}" style="width:96px;text-align:right"></td><td class="n">${pct(x.kg/r.kg)}</td><td class="n">${x.p.costo?money(x.p.costo):'—'}</td><td class="n">${x.p.precio?money(x.p.precio):'—'}</td></tr>`).join('')}
   <tr class="tot"><td>Cortes · rinde ${pct(util/r.kg)}</td><td class="n">${fkg(r3(util))}</td><td class="n">${pct(util/r.kg)}</td><td colspan="2" class="n small">Hueso y merma ${fkg(r3(r.kg-util))}</td></tr></tbody></table></div>
@@ -1488,7 +1488,7 @@ async function leerExcel(file){const name=(file.name||'').toLowerCase();
 function pagoFields(){return `<div class="g2"><label class="f"><span>Pago</span><select id="c-pago"><option value="cc">A cuenta (lo debo)</option><option value="efectivo">Pagada en efectivo</option><option value="transferencia">Pagada por transferencia</option></select></label>
 <label class="chk" style="align-self:end"><input type="checkbox" id="c-fa"> Vino con factura A</label></div>`}
 function mediaResModal(editId,animal){const ed=editId&&S.compras[editId];const A=ed?anim(ed):(animal||ui.animal||'Vacuno');ui.animal=A;const AN=ANIMALES[A]||{t:A.toLowerCase(),T:A,peso:'Peso total (kg)'};
-  const vac=prodList().filter(p=>p.cat===A&&!esMila(p));if(ed)Object.keys(ed.despiece||{}).forEach(pid=>{const p=prod(pid);if(p&&!vac.some(v=>v.id===pid))vac.push(p)});
+  const vac=prodList().filter(p=>p.cat===A&&!esMila(p)&&!p.desde&&!p.desdeRef);if(ed)Object.keys(ed.despiece||{}).forEach(pid=>{const p=prod(pid);if(p&&!vac.some(v=>v.id===pid))vac.push(p)});
   M={metodo:ed&&ed.metodo||'valor',vac:vac.map(p=>p.id),editId:ed?editId:null,animal:A};
   if(!vac.length){toast('Primero cargá productos en la categoría '+A+' (Stock → Nuevo producto).',4500);return}
   const lastProv=Object.values(S.compras).filter(c=>c.tipo==='media'&&anim(c)===A).sort((a,b)=>b.ts-a.ts)[0];
