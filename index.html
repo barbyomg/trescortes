@@ -92,7 +92,7 @@ label.chk{display:flex;gap:9px;align-items:center;margin-bottom:12px;font-size:1
 .g4{display:grid;grid-template-columns:repeat(4,1fr);gap:0 14px}.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:0 14px}
 
 /* Bloques */
-.hk{display:grid;grid-template-columns:1.4fr 1fr 1fr;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--sh1);margin-bottom:18px}
+.hk{display:grid;grid-template-columns:1.4fr 1fr;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--sh1);margin-bottom:18px}
 .hk>div{padding:18px 20px;display:flex;flex-direction:column;gap:4px;border-left:1px solid var(--line)}.hk>div:first-child{border-left:0}
 .hk .hv{font-family:var(--fd,inherit);font-size:44px;line-height:1.05;font-weight:700;letter-spacing:-.5px}
 .hgrid{display:grid;grid-template-columns:1.6fr 1fr;gap:18px}
@@ -773,8 +773,7 @@ VIEWS.panel=()=>{
   <div class="hk">
     <div class="hk1"><span class="sl">Ventas de hoy</span><span class="hv">${money(r.ventas)}</span>
       <span class="ss">${r.n} ${r.n===1?'ticket':'tickets'} · ${fkg(r.kgv)}${dif!=null?` · <b class="${dif>=0?'pos-v':'neg-v'}">${dif>=0?'▲':'▼'} ${pct(Math.abs(dif))}</b> vs. el ${['domingo','lunes','martes','miércoles','jueves','viernes','sábado'][new Date(hace7+'T12:00:00').getDay()]} pasado`:''}</span></div>
-    <div><span class="sl">Ganancia bruta de hoy</span><span class="sv">${money(r.bruta)}</span><span class="ss">Margen ${pct(r.ventas?r.bruta/r.ventas:NaN)}</span></div>
-    <div><span class="sl">Ventas del mes</span><span class="sv">${money(m.ventas)}</span><span class="ss">Ganancia neta ${money(m.neta)}</span></div>
+    <div><span class="sl">Ventas del mes</span><span class="sv">${money(m.ventas)}</span><span class="ss">${(()=>{const d=+ymd().slice(8,10);return 'Promedio '+money(m.ventas/(d||1))+' por día'})()}</span></div>
   </div>
   <div class="hgrid">
     <div class="box">
