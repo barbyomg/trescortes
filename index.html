@@ -964,6 +964,7 @@ VIEWS.desp=()=>{const mes=ym(),A=ANIMALES[ui.dpAnim]?ui.dpAnim:'Vacuno',AN=ANIMA
   <div><span class="sl">Se le puede ganar</span><span class="sv ${vta-tot<0?'neg-v':''}">${vta?money(vta-tot):'—'}</span><span class="ss">${vta?pct((vta-tot)/vta)+' · vendiendo todo a '+money(vta)+' (precio de lista)':'Cargá los precios de los cortes'}</span></div></div>
   <p class="small muted" style="margin:-6px 0 14px">${mm.length?mm.length+' desposte'+(mm.length>1?'s':'')+' este mes ('+unidades(A,nm)+'). ':''}La ganancia es antes de gastos, y sin contar descuentos ni merma de mostrador.</p>
   ${refTablaHtml(A)}
+  ${prepHtml(A)}
   ${dps.length?`<h3 style="margin-top:22px">Productos despostados</h3><div class="tw"><table><thead><tr><th>Fecha</th><th>Producto</th><th>Salió</th><th class="n">Hueso y merma</th><th class="n">Costo</th><th></th></tr></thead><tbody>${dps.map(d=>`<tr><td>${fdc(d.fecha)}</td><td>${esc(d.origenNombre||'')} <span class="small muted">${fkg(d.kg)}</span></td><td class="small">${(d.cortes||[]).map(c=>esc(c.nombre)+' '+fkg(c.kg)+' <span class="muted">('+money(c.costo)+'/kg)</span>').join(' · ')}</td><td class="n">${fkg(d.merma)} <span class="small muted">${d.kg?pct(d.merma/d.kg):''}</span></td><td class="n">${money(d.costoTotal)}</td><td class="n"><button class="x" data-a="dprm" data-id="${d.id}" aria-label="Borrar">×</button></td></tr>`).join('')}</tbody></table></div>`:''}`};
 function dpOpts(sel,excl){return '<option value="">Elegí</option>'+prodList().filter(p=>!esIns(p)&&!esMila(p)&&p.id!==excl).map(p=>`<option value="${p.id}" ${sel===p.id?'selected':''}>${esc(p.nombre)}</option>`).join('')}
 /* Desposte automático con el despiece de referencia: reparte los kilos con los % de la referencia y el costo por valor */
@@ -991,6 +992,11 @@ function refXlsPrev(filas){const A=M.refA,vac=prodList().filter(p=>p.cat===A&&!e
   $('#ref-prev').innerHTML=Object.keys(sum).length?`<div class="box" style="margin:6px 0"><b>${Object.keys(sum).length} cortes reconocidos · ${fkg(util)}</b>${sin.length?`<div class="small neg-v" style="margin-top:4px">No reconocí: ${sin.map(f=>esc(f.nombre)).join(', ')} (se ignoran)</div>`:''}
     <div class="small muted" style="margin-top:4px">${Object.entries(sum).map(([pid,k])=>esc(prod(pid).nombre)+' '+fkg(k)).join(' · ')}</div></div>
     <label class="f"><span>Peso total comprado (kg de la media o del cajón, con hueso)</span><input id="ref-peso" type="number" inputmode="decimal" min="0" step="0.1" value="${peso||''}" placeholder="Ej: 103"></label>`:'<p class="small neg-v">No encontré renglones con corte y kilos.</p>'}
+function prepHtml(A){const ps=prodList().filter(p=>p.cat===A&&!esIns(p)&&!esMila(p)),L=ps.filter(p=>p.desde||p.desdeRef),orig=ps.filter(p=>!p.desde&&!p.desdeRef),libres=orig;
+  const costoDe=p=>{if(p.desdeRef){const r=despRef(p.desdeRef);if(!r)return 0;let c=0;Object.entries(r.cortes||{}).forEach(([k,f])=>{c+=f*(+(prod(k)||{}).costo||0)});return c}const o=prod(p.desde);return o?(+o.costo||0)/((+p.desdeRinde>0&&p.desdeRinde<=1)?p.desdeRinde:1):0};
+  return `<h3 style="margin-top:22px">Cortes preparados</h3><p class="small muted" style="margin:-4px 0 8px">Productos que salen de otro corte. Al venderlos se descuentan del corte de origen. Rinde: lo que queda después de prepararlo (si de 10 kg quedan 8 kg, es 80%).</p>
+  ${L.length?`<div class="tw"><table><thead><tr><th>Producto</th><th>Sale de</th><th class="n">Rinde %</th><th class="n">Costo/kg</th><th class="n">Precio</th><th></th></tr></thead><tbody>${L.map(p=>`<tr><td>${esc(p.nombre)}</td><td>${p.desdeRef?'<span class="small">Despiece de '+esc(p.desdeRef.toLowerCase())+' (entero)</span>':`<select data-c="prep-desde" data-pid="${p.id}">${orig.map(o=>`<option value="${o.id}" ${p.desde===o.id?'selected':''}>${esc(o.nombre)}</option>`).join('')}</select>`}</td><td class="n">${p.desdeRef?'—':`<input data-c="prep-rinde" data-pid="${p.id}" type="number" inputmode="decimal" min="1" max="100" step="1" value="${Math.round((+p.desdeRinde||1)*100)}" style="width:80px;text-align:right">`}</td><td class="n">${money(Math.round(costoDe(p)))}</td><td class="n">${p.precio?money(p.precio):'—'}</td><td class="n"><button class="x" data-a="prepquitar" data-id="${p.id}" aria-label="Quitar">×</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="box muted">Todavía no hay cortes preparados.</div>'}
+  ${libres.length?`<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><select data-c="prep-add" data-an="${A}" style="max-width:300px"><option value="">+ Agregar corte preparado</option>${libres.map(p=>`<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select></div>`:''}`}
 function refGuardar(A,cortesKg){const r=despRef(A);if(!r)return;const c={};Object.entries(cortesKg).forEach(([pid,k])=>{if(k>0)c[pid]=k/r.kg});
   if(Object.values(c).reduce((s,v)=>s+v,0)>1.0001){toast('Los cortes suman más que el peso de la referencia.');render();return}
   const nr={fuente:r.fuente,fecha:r.fecha,kg:r.kg,animal:A,cortes:c,editada:Date.now()};setRefA(A,nr);toast('Referencia guardada.')}
@@ -1893,6 +1899,7 @@ const ACT={
     if(!Object.keys(sum).length){toast('Primero elegí el archivo o pegá las columnas.');return}if(!(peso>0)){toast('Cargá el peso total comprado.');$('#ref-peso').focus();return}if(util>peso){toast('Los cortes suman más que el peso total. Revisá el peso.');return}
     const c={};Object.entries(sum).forEach(([pid,k])=>{if(k>0)c[pid]=k/peso});const nr={fuente:'excel',fecha:ymd(),kg:r3(peso),animal:A,cortes:c};
     setRefA(A,nr);closeModal();toast('Referencia de '+A.toLowerCase()+' importada: '+Object.keys(c).length+' cortes, rinde '+pct(util/peso)+'.',4500)},
+  prepquitar:el=>{const p=prod(el.dataset.id);if(!p)return;save('productos',el.dataset.id,{desde:null,desdeRef:null,desdeRinde:null});toast(p.nombre+' vuelve a tener su propio stock.')},
   mrcompra:()=>{const b=$('#mr-compra');if(b)b.hidden=false},
   dpanim:el=>{ui.dpAnim=el.dataset.v;render()},
   dpelegir:el=>{const A=el.dataset.v,mes=ym(),L=Object.entries(S.compras).filter(([,c])=>c.tipo==='media'&&!c.sinDesposte&&anim(c)===A&&(c.fecha||'').startsWith(mes)).sort((a,b)=>(b[1].fecha||'').localeCompare(a[1].fecha||'')||b[1].ts-a[1].ts);
@@ -2129,6 +2136,10 @@ document.addEventListener('input',e=>{const t=e.target;
   if($('#modal').contains(t)&&M.onInput)M.onInput(e);
 });
 document.addEventListener('change',e=>{const t=e.target;
+  if(t.dataset.c==='prep-desde'){save('productos',t.dataset.pid,{desde:t.value});toast('Guardado.');return}
+  if(t.dataset.c==='prep-rinde'){const r=num(t.value);if(!(r>0&&r<=100)){toast('El rinde va de 1 a 100.');render();return}save('productos',t.dataset.pid,{desdeRinde:r>=100?null:Math.round(r*10)/1000});toast('Rinde guardado.');return}
+  if(t.dataset.c==='prep-add'&&t.value){const A=t.dataset.an,p=prod(t.value),o=prodList().find(x=>x.cat===A&&x.id!==t.value&&!x.desde&&!x.desdeRef&&!esIns(x)&&!esMila(x));
+    if(A===p.cat&&/entero/i.test(p.nombre)&&despRef(A))save('productos',t.value,{desdeRef:A,stock:0});else if(o)save('productos',t.value,{desde:o.id,stock:0});toast('Elegí de qué corte sale y su rinde.');return}
   if(t.id==='p-desde'){const w=$('#p-rw');if(w)w.hidden=!(t.value&&!t.value.startsWith('ref:'));return}
   if(t.dataset.c==='refkg'||t.dataset.c==='refadd'){const A=t.dataset.an,r=despRef(A);if(!r)return;const ck={};Object.entries(r.cortes||{}).forEach(([pid,f])=>ck[pid]=f*r.kg);
     if(t.dataset.c==='refkg')ck[t.dataset.pid]=Math.max(0,num(t.value));else if(t.value)ck[t.value]=0.001;refGuardar(A,ck);if(t.dataset.c==='refadd'){setTimeout(()=>{const i=document.querySelector('[data-c=refkg][data-pid="'+t.value+'"]');if(i){i.value='';i.focus()}},50)}return}
