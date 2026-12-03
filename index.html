@@ -835,32 +835,35 @@ VIEWS.venta=()=>{
 };
 
 VIEWS.caja=()=>{
-  const dia=ui.cajaDia,c=cajaCalc(dia),hoy=dia===ymd(),abierta=c.doc.apertura!=null;
-  const rows=[['Apertura',c.ap],['Ventas en efectivo',c.pm.efectivo||0],['Cobros de fiado en efectivo',c.cob],['Otros ingresos',c.ing],['Gastos pagados de caja',-c.egr],['Pagos a proveedores en efectivo',-c.pag],['Retiros',-c.ret]];
-  const otros=['debito','credito','qr','mp','transferencia','cc'];
+  /* Vista del dueño: el cajón lo maneja el facturador (apertura, ventas, gastos y cierre). Acá solo se mira */
+  const dia=ui.cajaDia,c=cajaCalc(dia),r=resumen(dia,dia),pm=r.pm||{};
   const tipoL={ingreso:'Ingreso',egreso:'Gasto',retiro:'Retiro',cobro:'Cobro de fiado',pago:'Pago a proveedor'};
-  let cierre='';
-  if(c.doc.cierre){const k=c.doc.cierre,d=k.dif;cierre=`<div class="box"><p style="margin:0 0 6px">Caja cerrada a las ${fhr(k.ts)}. Contaste ${money(k.contado)} contra ${money(k.esperado)} esperados.</p>
-    <span class="b ${Math.abs(d)<1?'ok':d>0?'warn':'bad'}">${Math.abs(d)<1?'Caja exacta':d>0?'Sobrante de '+money(d):'Faltante de '+money(-d)}</span>
-    <div style="margin-top:12px"><button class="btn sm" data-a="reabrir">Reabrir caja</button></div></div>`}
-  else cierre=`<div class="box"><label class="f" style="max-width:280px"><span>Efectivo contado en el cajón</span><input id="contado" type="number" inputmode="decimal" min="0" step="100"></label><button class="btn pri" data-a="cerrarcaja">Cerrar caja</button> <span class="small muted">Esperado: ${money(c.esperado)}</span></div>`;
-  return `<div class="head"><div><h1>Caja del día</h1><p class="sub" style="text-transform:capitalize">${fdl(dia)}</p></div>
-  <div class="actions"><input type="date" value="${dia}" data-c="cajadia" aria-label="Día" style="width:auto"><button class="btn" data-a="movcaja">Registrar movimiento</button></div></div>
-  ${!abierta&&hoy?`<div class="box" style="margin-bottom:18px"><p style="margin:0 0 10px">La caja de hoy todavía no está abierta. Cargá con cuánto efectivo arrancás el día.</p>
-    <div style="display:flex;gap:8px;max-width:420px"><input id="apert" type="number" inputmode="decimal" min="0" step="100" placeholder="Efectivo inicial"><button class="btn pri" data-a="abrircaja">Abrir caja</button></div></div>`:''}
+  const aps=Object.values(S.aperturas||{}).filter(a=>a.dia===dia).sort((a,b)=>a.ts-b.ts),ap=aps.reduce((s,a)=>s+(+a.monto||0),0);
+  const gc=[];Object.values((S.gastos[dia.slice(0,7)]||{}).variables||{}).forEach(g=>{if(g.caja&&g.medio==='caja'&&(g.fecha||ymd(new Date(g.ts)))===dia)gc.push(g)});gc.sort((a,b)=>a.ts-b.ts);
+  const gcT=gc.reduce((s,g)=>s+(+g.monto||0),0),ef=pm.efectivo||0,esp=ap+ef-gcT;
+  const cis=Object.entries(S.cierres||{}).map(([id,x])=>({...x,id})).filter(x=>ciDia(x)===dia),ci=cis.find(x=>x.contado!=null)||cis[0];
+  const otros=['debito','credito','qr','mp','transferencia'].filter(k=>pm[k]),totOtros=otros.reduce((s,k)=>s+pm[k],0);
+  const estado=cis.length?'<span class="b neu">Cerrada</span>':aps.length?'<span class="b ok">Abierta desde las '+fhr(aps[0].ts)+'</span>':'<span class="b warn">Sin abrir</span>';
+  return `<div class="head"><div><h1>Caja del día</h1><p class="sub" style="margin:4px 0 0"><span style="text-transform:capitalize">${fdl(dia)}</span> · ${estado}</p></div>
+  <div class="actions"><input type="date" value="${dia}" data-c="cajadia" aria-label="Día" style="width:auto"></div></div>
   <div class="strip">
-    <div><span class="sl">Vendido en el día</span><span class="sv">${money(c.total)}</span><span class="ss">${c.n} tickets</span></div>
-    <div><span class="sl">Efectivo esperado</span><span class="sv">${money(c.esperado)}</span><span class="ss">Lo que debería haber en el cajón</span></div>
-    <div><span class="sl">Cobrado por otros medios</span><span class="sv">${money(otros.filter(k=>k!=='cc').reduce((s,k)=>s+(c.pm[k]||0),0)+c.cobOtros)}</span><span class="ss">Tarjetas, billeteras y transferencias</span></div>
-    <div><span class="sl">Vendido al fiado</span><span class="sv">${money(c.pm.cc||0)}</span><span class="ss">Pendiente de cobro</span></div>
+    <div><span class="sl">Vendido en el día</span><span class="sv">${money(r.ventas)}</span><span class="ss">${r.n} ${r.n===1?'ticket':'tickets'}</span></div>
+    <div><span class="sl">Efectivo en el cajón</span><span class="sv">${money(esp)}</span><span class="ss">${ci&&ci.contado!=null?'Contado al cerrar: '+money(ci.contado):'Lo que debería haber'}</span></div>
+    <div><span class="sl">Tarjetas, QR y transferencias</span><span class="sv">${money(totOtros)}</span><span class="ss">No pasa por el cajón</span></div>
+    <div><span class="sl">Vendido al fiado</span><span class="sv">${money(pm.cc||0)}</span><span class="ss">Pendiente de cobro</span></div>
   </div>
   <div class="cols" style="margin-top:18px">
-    <div><h3 style="margin-top:0">Efectivo</h3><div class="tw"><table><tbody>${rows.map(([l,v])=>`<tr><td>${l}</td><td class="n">${money(v)}</td></tr>`).join('')}<tr class="tot"><td>Efectivo esperado</td><td class="n">${money(c.esperado)}</td></tr></tbody></table></div></div>
-    <div><h3 style="margin-top:0">Otros medios</h3><div class="tw"><table><tbody>${otros.map(k=>`<tr><td>${MEDIOS[k]}</td><td class="n">${money(c.pm[k]||0)}</td></tr>`).join('')}<tr><td>Cobros de fiado sin efectivo</td><td class="n">${money(c.cobOtros)}</td></tr><tr><td>Pagos a proveedores sin efectivo</td><td class="n">${money(-c.pagOtros)}</td></tr></tbody></table></div></div>
+    <div><h3 style="margin-top:0">Efectivo del cajón</h3><div class="tw"><table><tbody>
+      <tr><td>Al abrir${aps.length?' <span class="small muted">('+aps.map(a=>fhr(a.ts)).join(', ')+')</span>':''}</td><td class="n">${aps.length?money(ap):'—'}</td></tr>
+      <tr><td>Ventas en efectivo</td><td class="n">${money(ef)}</td></tr>
+      <tr><td>Gastos pagados con la caja${gc.length?`<br><span class="small muted">${gc.map(g=>esc(g.descripcion)+' '+money(g.monto)).join(' · ')}</span>`:''}</td><td class="n">${gcT?'−'+money(gcT):money(0)}</td></tr>
+      <tr class="tot"><td>Tendría que haber</td><td class="n">${money(esp)}</td></tr>
+      ${ci&&ci.contado!=null?`<tr><td>Contado al cerrar <span class="small muted">(${fhr(ci.hasta)})</span></td><td class="n">${money(ci.contado)}</td></tr><tr><td>Diferencia</td><td class="n">${ciDifHtml(ciDif(ci))}</td></tr>`:cis.length?`<tr><td colspan="2" class="small muted">Se cerró sin contar el efectivo. Podés cargar el conteo en <span data-a="ir" data-v="cierres" style="text-decoration:underline;cursor:pointer">Cierres de caja</span>.</td></tr>`:''}
+    </tbody></table></div></div>
+    <div><h3 style="margin-top:0">Otros medios</h3><div class="tw"><table><tbody>${otros.length?otros.map(k=>`<tr><td>${MEDIOS[k]}</td><td class="n">${money(pm[k])}</td></tr>`).join('')+`<tr class="tot"><td>Total</td><td class="n">${money(totOtros)}</td></tr>`:'<tr><td class="muted">Hoy no hubo cobros con tarjeta, QR ni transferencia.</td></tr>'}${pm.cc?`<tr><td>Fiado</td><td class="n">${money(pm.cc)}</td></tr>`:''}</tbody></table></div></div>
   </div>
-  <h3>Movimientos</h3>
-  ${c.movs.length?`<div class="tw"><table><thead><tr><th>Hora</th><th>Tipo</th><th>Detalle</th><th>Medio</th><th class="n">Monto</th><th></th></tr></thead><tbody>${c.movs.map(m=>`<tr><td>${fhr(m.ts)}</td><td>${tipoL[m.tipo]||m.tipo}</td><td>${esc(m.desc||'')}</td><td>${MEDIOS[m.medio||'efectivo']||m.medio}</td><td class="n">${money(m.monto)}</td><td class="n">${m.tipo==='ingreso'||m.tipo==='egreso'||m.tipo==='retiro'?`<button class="x" data-a="rmmov" data-id="${m.id}" aria-label="Borrar movimiento">×</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="box muted">Sin movimientos manuales. Usá “Registrar movimiento” para gastos chicos, retiros o ingresos.</div>'}
-  <h3>Cierre</h3>${abierta||c.n?cierre:'<div class="box muted">Abrí la caja para poder cerrarla al final del día.</div>'}`;
+  ${c.movs.length?`<h3>Pagos y cobros del dueño</h3><p class="small muted" style="margin-top:-4px">Pagos a proveedores con la recaudación y cobros de fiado, cargados en el panel después del cierre. No cambian el efectivo del cajón de este día.</p>
+  ${(()=>true)()?`<div class="tw"><table><thead><tr><th>Hora</th><th>Tipo</th><th>Detalle</th><th>Medio</th><th class="n">Monto</th><th></th></tr></thead><tbody>${c.movs.map(m=>`<tr><td>${fhr(m.ts)}</td><td>${tipoL[m.tipo]||m.tipo}</td><td>${esc(m.desc||'')}</td><td>${MEDIOS[m.medio||'efectivo']||m.medio}</td><td class="n">${money(m.monto)}</td><td class="n">${m.tipo==='ingreso'||m.tipo==='egreso'||m.tipo==='retiro'?`<button class="x" data-a="rmmov" data-id="${m.id}" aria-label="Borrar movimiento">×</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="box muted">Sin movimientos manuales. Usá “Registrar movimiento” para gastos chicos, retiros o ingresos.</div>'}`:''}`;
 };
 
 /* ---------- Recuento de cámara ---------- */
