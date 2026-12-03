@@ -973,13 +973,26 @@ function autoDesposte(A,kg,total){const r=despRef(A);if(!r||!(kg>0))return null;
   const rows=Object.entries(r.cortes||{}).map(([pid,f])=>{const p=prod(pid);return p&&p.activo!==false&&!esMila(p)?{pid,nombre:p.nombre,kg:r3(kg*f),precio:+p.precio||0}:null}).filter(x=>x&&x.kg>0);
   if(!rows.length)return null;const {kgU,out}=costosMR(total,rows,'valor');const desp={};rows.forEach(x=>{desp[x.pid]={kg:x.kg,costo:Math.round(out[x.pid]||0),nombre:x.nombre}});return {desp,kgU:r3(kgU),ref:r}}
 function refTablaHtml(A){const r=despRef(A),AN=ANIMALES[A];
-  if(!r)return `<h3>Despiece de referencia</h3><div class="box"><span class="b warn">Sin referencia</span> Todavía no hay un despiece de ${A.toLowerCase()}. Despostá una compra de ${A.toLowerCase()} con los cortes pesados (lista de abajo) y queda como referencia.</div>`;
+  const hd=`<div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><h3 style="margin:0">Despiece de referencia</h3><button class="btn sm" data-a="refxls" data-v="${A}">Importar Excel</button></div><div style="height:8px"></div>`;
+  if(!r)return hd+`<div class="box"><span class="b warn">Sin referencia</span> Todavía no hay un despiece de ${A.toLowerCase()}. Despostá una compra de ${A.toLowerCase()} con los cortes pesados (lista de abajo) y queda como referencia.</div>`;
   const rows=Object.entries(r.cortes||{}).map(([pid,f])=>({pid,p:prod(pid)||{nombre:pid},kg:r3(f*r.kg)})).filter(x=>!esMila(x.p)).sort((a,b)=>b.kg-a.kg),util=rows.reduce((s,x)=>s+x.kg,0);
   const vta=rows.reduce((s,x)=>s+x.kg*(+x.p.precio||0),0),falt=prodList().filter(p=>p.cat===A&&!esMila(p)&&!(r.cortes||{})[p.id]);
-  return `<h3>Despiece de referencia</h3><p class="small muted" style="margin:-4px 0 8px">Kilos de cada corte en ${fkg(r.kg)} comprados (base del ${fdc(r.fecha)}). Cambiá los kilos acá: se aplica a las compras nuevas de ${A.toLowerCase()}. Para sacar un corte, ponelo en 0.</p>
+  return hd+`<p class="small muted" style="margin:-4px 0 8px">Kilos de cada corte en ${fkg(r.kg)} comprados (base del ${fdc(r.fecha)}). Cambiá los kilos acá: se aplica a las compras nuevas de ${A.toLowerCase()}. Para sacar un corte, ponelo en 0.</p>
   <div class="tw"><table><thead><tr><th>Corte</th><th class="n">Kilos</th><th class="n">% del peso</th><th class="n">Costo/kg</th><th class="n">Precio</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(x.p.nombre)}</td><td class="n"><input class="dk" data-c="refkg" data-an="${A}" data-pid="${x.pid}" type="number" inputmode="decimal" min="0" step="0.01" value="${x.kg}" style="width:96px;text-align:right"></td><td class="n">${pct(x.kg/r.kg)}</td><td class="n">${x.p.costo?money(x.p.costo):'—'}</td><td class="n">${x.p.precio?money(x.p.precio):'—'}</td></tr>`).join('')}
   <tr class="tot"><td>Cortes · rinde ${pct(util/r.kg)}</td><td class="n">${fkg(r3(util))}</td><td class="n">${pct(util/r.kg)}</td><td colspan="2" class="n small">Hueso y merma ${fkg(r3(r.kg-util))}</td></tr></tbody></table></div>
   ${falt.length?`<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><select data-c="refadd" data-an="${A}" style="max-width:260px"><option value="">+ Agregar corte a la referencia</option>${falt.map(p=>`<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select></div>`:''}`}
+function refXlsModal(A){M={refA:A,filas:null};openModal(`<h2>Importar despiece de ${A.toLowerCase()}</h2><p class="small muted" style="margin-top:-6px">Un Excel con una columna con el corte y otra con los kilos. Pasa a ser la referencia para las compras nuevas de ${A.toLowerCase()}.</p>
+  <label class="f"><span>Archivo de Excel (.xlsx, .xls o .csv)</span><input type="file" id="ref-file" accept=".xlsx,.xls,.csv,.txt"></label>
+  <label class="f"><span>O copiá las dos columnas del Excel y pegalas acá</span><textarea id="ref-txt" rows="3" placeholder="vacio&#9;3,86&#10;b.ancho&#9;6,44"></textarea></label>
+  <div id="ref-prev"></div>
+  <div class="md-foot"><button class="btn" data-a="close">Cancelar</button><button class="btn pri" data-a="refxlsok">Guardar como referencia</button></div>`,'',e=>{if(e.target.id==='ref-txt'){const t=e.target.value;refXlsPrev(parseFilas(t.split(/\r?\n/).map(l=>l.split(/\t|;|\s{2,}/).length>1?l.split(/\t|;|\s{2,}/):l.match(/^(.*?)\s+([\d.,]+)\s*$/)?.slice(1))))}})}
+function refXlsPrev(filas){const A=M.refA,vac=prodList().filter(p=>p.cat===A&&!esMila(p));const sum={},sin=[];let peso=null;
+  filas.forEach(f=>{const n=norm(f.nombre);if(/^(media|media res|1\/2 res|peso|peso total|res)$/.test(n)||/^media res/.test(n)){peso=f.kg;return}if(/^(total|totales|suma)/.test(n)||/^(corte|kilos|kg)$/.test(n))return;
+    const pid=matchCorte(f.nombre,vac);if(pid)sum[pid]=r3((sum[pid]||0)+f.kg);else sin.push(f)});
+  const util=r3(Object.values(sum).reduce((s,v)=>s+v,0));M.filas=sum;
+  $('#ref-prev').innerHTML=Object.keys(sum).length?`<div class="box" style="margin:6px 0"><b>${Object.keys(sum).length} cortes reconocidos · ${fkg(util)}</b>${sin.length?`<div class="small neg-v" style="margin-top:4px">No reconocí: ${sin.map(f=>esc(f.nombre)).join(', ')} (se ignoran)</div>`:''}
+    <div class="small muted" style="margin-top:4px">${Object.entries(sum).map(([pid,k])=>esc(prod(pid).nombre)+' '+fkg(k)).join(' · ')}</div></div>
+    <label class="f"><span>Peso total comprado (kg de la media o del cajón, con hueso)</span><input id="ref-peso" type="number" inputmode="decimal" min="0" step="0.1" value="${peso||''}" placeholder="Ej: 103"></label>`:'<p class="small neg-v">No encontré renglones con corte y kilos.</p>'}
 function refGuardar(A,cortesKg){const r=despRef(A);if(!r)return;const c={};Object.entries(cortesKg).forEach(([pid,k])=>{if(k>0)c[pid]=k/r.kg});
   if(Object.values(c).reduce((s,v)=>s+v,0)>1.0001){toast('Los cortes suman más que el peso de la referencia.');render();return}
   const nr={fuente:r.fuente,fecha:r.fecha,kg:r.kg,animal:A,cortes:c,editada:Date.now()};save('config','negocio',{despieceRefs:{[A]:null}});save('config','negocio',{despieceRefs:{[A]:nr}});if(A==='Vacuno')save('config','negocio',{despieceRef:null});toast('Referencia guardada.')}
@@ -1871,6 +1884,11 @@ const ACT={
   nuevamr:()=>mediaResModal(),
   dpnuevo:()=>dpModal(),
   editref:el=>{closeModal();mediaResModal(el.dataset.id);if(M.editId)M.setRef=true},
+  refxls:el=>refXlsModal(el.dataset.v),
+  refxlsok:()=>{const A=M.refA,sum=M.filas||{},peso=num(($('#ref-peso')||{}).value),util=Object.values(sum).reduce((s,v)=>s+v,0);
+    if(!Object.keys(sum).length){toast('Primero elegí el archivo o pegá las columnas.');return}if(!(peso>0)){toast('Cargá el peso total comprado.');$('#ref-peso').focus();return}if(util>peso){toast('Los cortes suman más que el peso total. Revisá el peso.');return}
+    const c={};Object.entries(sum).forEach(([pid,k])=>{if(k>0)c[pid]=k/peso});const nr={fuente:'excel',fecha:ymd(),kg:r3(peso),animal:A,cortes:c};
+    save('config','negocio',{despieceRefs:{[A]:null}});save('config','negocio',{despieceRefs:{[A]:nr}});if(A==='Vacuno')save('config','negocio',{despieceRef:null});closeModal();toast('Referencia de '+A.toLowerCase()+' importada: '+Object.keys(c).length+' cortes, rinde '+pct(util/peso)+'.',4500)},
   mrcompra:()=>{const b=$('#mr-compra');if(b)b.hidden=false},
   dpanim:el=>{ui.dpAnim=el.dataset.v;render()},
   dpelegir:el=>{const A=el.dataset.v,mes=ym(),L=Object.entries(S.compras).filter(([,c])=>c.tipo==='media'&&!c.sinDesposte&&anim(c)===A&&(c.fecha||'').startsWith(mes)).sort((a,b)=>(b[1].fecha||'').localeCompare(a[1].fecha||'')||b[1].ts-a[1].ts);
@@ -2113,6 +2131,7 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='gv-t'&&M.onInput){M.onInput(e);return}
   if(t.classList&&t.classList.contains('gvfijo')){const m=ui.mesG;save('gastos',m,{variables:{[t.dataset.id]:{fijo:t.value}}});toast(t.value?'Asociado a '+((((S.gastos[m]||{}).items||{})[t.value])||{}).concepto+'.':'Queda como gasto suelto.');closeModal();render();return}
   if(t.id==='rc-frec'){const d=$('#rc-dia');if(d)d.innerHTML=rcDiaOpts(t.value,t.value==='mensual'?1:1);return}
+  if(t.id==='ref-file'&&t.files&&t.files[0]){leerExcel(t.files[0]).then(f=>refXlsPrev(f)).catch(err=>toast('No pude leer el archivo: '+err.message,5000));t.value='';return}
   if(t.id==='imp-file'&&t.files&&t.files[0]){leerExcel(t.files[0]).then(f=>{if(!f.length){toast('No encontré renglones con corte y kilos en ese archivo.');return}aplicarImport(f)}).catch(err=>toast('No pude leer el archivo: '+err.message,5000));t.value='';return}
   if(t.dataset&&t.dataset.sin!=null){const f=(M.sinMatch||[])[+t.dataset.sin];if(!f||!t.value)return;const i=document.querySelector('.dk[data-pid="'+t.value+'"]');if(i){i.value=String(r3(num(i.value)+f.kg))}
     save('config','negocio',{aliasCortes:{[norm(f.nombre)]:t.value}});M.sinMatch.splice(+t.dataset.sin,1);dibujarSin();calcMR();toast(f.nombre+' → '+(prod(t.value)||{}).nombre+'. La próxima lo reconoce solo.',3000);return}
