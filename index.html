@@ -1604,22 +1604,27 @@ function ctaModal(tab,id){
   <div class="md-foot"><button class="btn" data-a="close">Cerrar</button></div>`);
 }
 function bulkModal(){
-  M={accion:'pct'};
+  M={accion:'pct',sel:{}};
   const provs=Object.entries(S.proveedores);
   openModal(`<h2>Actualizar precios</h2>
-  <label class="f"><span>A qué productos</span><select id="bk-al"><option value="all">Todos</option>${CATS.map(c=>`<option value="cat:${c}">Categoría ${c}</option>`).join('')}${provs.map(([k,v])=>`<option value="prov:${k}">Proveedor ${esc(v.nombre)}</option>`).join('')}</select></label>
+  <label class="f"><span>A qué productos</span><select id="bk-al"><option value="sel" selected>Elegir productos</option><option value="all">Todos</option>${CATS.map(c=>`<option value="cat:${c}">Categoría ${c}</option>`).join('')}${provs.map(([k,v])=>`<option value="prov:${k}">Proveedor ${esc(v.nombre)}</option>`).join('')}</select></label>
+  <div id="bk-selw"><input id="bk-q" placeholder="Buscar producto…" style="margin-bottom:6px"><div id="bk-list" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 10px;margin-bottom:12px">${bkListHtml('')}</div></div>
   <div class="seg two"><button class="on" data-a="bkac" data-v="pct">Aumentar un porcentaje</button><button data-a="bkac" data-v="mg">Fijar un margen</button></div>
   <div class="g2"><label class="f"><span id="bk-vl">Aumento (%)</span><input id="bk-v" type="number" step="0.5" autofocus></label>
   <label class="f"><span>Redondear a</span><select id="bk-red"><option value="10">$ 10</option><option value="50">$ 50</option><option value="100" selected>$ 100</option><option value="500">$ 500</option></select></label></div>
   <div id="bk-prev"></div>
   <div class="md-foot"><button class="btn" data-a="close">Cancelar</button><button class="btn pri" data-a="bkapply" id="bk-btn">Aplicar</button></div>`,'wide',bulkPrev);bulkPrev();
 }
+function bkListHtml(q){const n=norm(q||'');return CATS.concat(['Insumos']).map(c=>{const ps=prodList().filter(p=>p.cat===c&&(!n||norm(p.nombre).includes(n)));if(!ps.length)return '';
+  return `<div class="small muted" style="margin:8px 0 2px;font-weight:700;text-transform:uppercase;letter-spacing:.04em">${esc(c)}</div>`+ps.map(p=>`<label style="display:flex;align-items:center;gap:10px;padding:5px 0;cursor:pointer"><input type="checkbox" class="bk-ck" data-pid="${p.id}" ${M.sel&&M.sel[p.id]?'checked':''} style="width:18px;height:18px;margin:0"><span style="flex:1">${esc(p.nombre)}</span><span class="small muted">${money(p.precio)}</span></label>`).join('')}).join('')||'<p class="small muted">No hay productos con ese nombre.</p>'}
 function bulkCalc(){const al=$('#bk-al').value,v=num($('#bk-v').value),red=+$('#bk-red').value||1;
-  const ps=prodList().filter(p=>al==='all'||(al.startsWith('cat:')&&p.cat===al.slice(4))||(al.startsWith('prov:')&&p.proveedor===al.slice(5)));
-  return ps.map(p=>{let np=p.precio;if(M.accion==='pct')np=p.precio*(1+v/100);else if(p.costo&&v<100)np=p.costo/(1-v/100);np=Math.round(np/red)*red;return {p,np,skip:M.accion==='mg'&&!p.costo}}).filter(x=>v&&!x.skip&&x.np!==x.p.precio)}
-function bulkPrev(){$('#bk-vl').textContent=M.accion==='pct'?'Aumento (%)':'Margen deseado (%)';const ch=bulkCalc();
+  const ps=prodList().filter(p=>(al==='sel'&&M.sel[p.id])||al==='all'||(al.startsWith('cat:')&&p.cat===al.slice(4))||(al.startsWith('prov:')&&p.proveedor===al.slice(5)));
+  return ps.map(p=>{let np=p.precio;if(M.accion==='pct')np=p.precio*(1+v/100);else if(p.costo&&v<100)np=p.costo/(1-v/100);np=Math.round(np/red)*red;const e=p.escala&&+p.escala.precio>0&&+p.precio>0?Math.round(p.escala.precio*np/p.precio/red)*red:0;return {p,np,ne:e||0,skip:M.accion==='mg'&&!p.costo}}).filter(x=>v&&!x.skip&&x.np!==x.p.precio)}
+function bulkPrev(e){const t=e&&e.target;if(t){if(t.classList&&t.classList.contains('bk-ck')){if(t.checked)M.sel[t.dataset.pid]=1;else delete M.sel[t.dataset.pid]}if(t.id==='bk-q'){$('#bk-list').innerHTML=bkListHtml(t.value)}}
+  const w=$('#bk-selw');if(w)w.hidden=$('#bk-al').value!=='sel';$('#bk-vl').textContent=M.accion==='pct'?'Aumento (%)':'Margen deseado (%)';const ch=bulkCalc();
   $('#bk-btn').textContent=ch.length?'Aplicar a '+ch.length+(ch.length===1?' producto':' productos'):'Aplicar';$('#bk-btn').disabled=!ch.length;
-  $('#bk-prev').innerHTML=ch.length?`<div class="tw"><table><thead><tr><th>Producto</th><th class="n">Ahora</th><th class="n">Nuevo</th><th>Margen nuevo</th></tr></thead><tbody>${ch.slice(0,60).map(x=>`<tr><td>${esc(x.p.nombre)}</td><td class="n">${money(x.p.precio)}</td><td class="n"><strong>${money(x.np)}</strong></td><td>${margenBadge(margen(x.np,x.p.costo))}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted small">Cargá un valor para ver la vista previa.</p>'}
+  const nb=ch.filter(x=>x.np<x.p.precio).length;
+  $('#bk-prev').innerHTML=ch.length?(nb?`<p class="small neg-v" style="margin:0 0 6px"><b>Ojo:</b> con este margen ${nb===1?'1 precio baja':nb+' precios bajan'}. Revisalos antes de aplicar.</p>`:'')+`<div class="tw"><table><thead><tr><th>Producto</th><th class="n">Ahora</th><th class="n">Nuevo</th><th>Margen nuevo</th></tr></thead><tbody>${ch.slice(0,60).map(x=>`<tr><td>${esc(x.p.nombre)}</td><td class="n">${money(x.p.precio)}</td><td class="n"><strong class="${x.np<x.p.precio?'neg-v':''}">${money(x.np)}</strong>${x.np<x.p.precio?' <span class="b bad">Baja</span>':''}${x.ne?`<div class="small muted">Desde ${x.p.unidad==='u'?x.p.escala.desde+' u':fkg(+x.p.escala.desde)}: ${money(x.p.escala.precio)} → ${money(x.ne)}</div>`:''}</td><td>${margenBadge(margen(x.np,x.p.costo))}</td></tr>`).join('')}</tbody></table></div>`:($('#bk-al').value==='sel'&&!Object.keys(M.sel).length?'<p class="muted small">Marcá los productos que querés actualizar.</p>':'<p class="muted small">Cargá un valor para ver la vista previa.</p>')}
 
 /* ---------- Equipo Android: impresión ---------- */
 const PJ={};let pjSeq=0;
@@ -1997,7 +2002,8 @@ const ACT={
   saveprecio:()=>{const v=num($('#ep-v').value);if(v<=0){toast('Cargá un precio mayor a cero.');return}save('productos',M.pid,{precio:v});closeModal()},
   bulk:()=>bulkModal(),
   bkac:el=>{M.accion=el.dataset.v;el.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el));bulkPrev()},
-  bkapply:()=>{const ch=bulkCalc();ch.forEach(x=>save('productos',x.p.id,{precio:x.np}));closeModal();toast(ch.length+' precios actualizados.')},
+  bkapply:()=>{const ch=bulkCalc();
+    ch.forEach(x=>{const d={precio:x.np};if(x.ne)d.escala={...x.p.escala,precio:x.ne};save('productos',x.p.id,d)});closeModal();toast(ch.length+' precios actualizados.')},
   listaprecios:()=>{const cf=cfg();openModal(`<h2>Lista de precios</h2><div class="receipt">${`<div style="text-align:center"><strong>${esc(cf.nombre)}</strong><br><span class="small muted">Precios al ${fdc(ymd())}</span></div>`}${CATS.map(c=>{const ps=prodList().filter(p=>p.cat===c);return ps.length?`<hr><strong>${c}</strong>${ps.map(p=>`<div class="rc-l"><span>${esc(p.nombre)}</span><span>${money(p.precio)}${p.unidad==='u'?' c/u':' el kg'}</span></div>`).join('')}`:''}).join('')}</div><div class="md-foot"><button class="btn" data-a="print">Imprimir</button><button class="btn pri" data-a="close">Cerrar</button></div>`);M.printJob=priceListJob()},
   mesg:el=>{ui.mesG=addMonth(ui.mesG,+el.dataset.v);render()},
   verpagosf:el=>{const m=ui.mesG,doc=S.gastos[m]||{},it=(doc.items||{})[el.dataset.id];if(!it)return;const GD=gastosDet(m),L=(GD.pag[el.dataset.id]||[]).slice().sort((a,b)=>a.ts-b.ts);
