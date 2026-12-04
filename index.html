@@ -1307,10 +1307,9 @@ function rcHtml(){const rc=((S.config||{}).negocio||{}).reporteContador||{};cons
   const horas=sel=>Array.from({length:24},(_,h)=>`<option value="${h}" ${+sel===h?'selected':''}>${pad(h)}:00</option>`).join('');
   const est=rc.ultimoError?`<span class="b bad">Error: ${esc(rc.ultimoError)}</span>`:rc.ultimoEnvio?`<span class="b ok">Último: ${fh(rc.ultimoEnvio)}</span>`:'<span class="muted small">Todavía no se envió.</span>';
   const estS=rc.ultimoErrorS?`<span class="b bad">Error: ${esc(rc.ultimoErrorS)}</span>`:rc.ultimoEnvioS?`<span class="b ok">Último: ${fh(rc.ultimoEnvioS)}</span>`:'<span class="muted small">Todavía no se envió.</span>';
-  return `<h3>Contador</h3><div class="box"><div class="g2"><label class="f"><span>Mail del contador (si son varios, separalos con coma)</span><input id="rc-mail" type="email" multiple value="${esc(rc.emails||'')}" placeholder="contador@estudio.com"></label>
-  <label class="f"><span>Tope anual del monotributo ($)</span><input id="rc-tope" type="number" min="0" step="1000" value="${rc.tope||''}" placeholder="Lo dice la credencial"></label></div></div>
+  return `<h3>Contador</h3><div class="box"><label class="f" style="margin:0"><span>Mail del contador (si son varios, separalos con coma)</span><input id="rc-mail" type="email" multiple value="${esc(rc.emails||'')}" placeholder="contador@estudio.com"></label></div>
   <div class="g2" style="align-items:stretch;margin-top:14px">
-  <div class="box"><h3 style="margin-top:0">Cierre del mes</h3><p class="small muted" style="margin-top:-4px">El mes anterior completo: ventas, cobros, compras, alquiler, monotributo y planillas.</p>
+  <div class="box"><h3 style="margin-top:0">Cierre del mes</h3><p class="small muted" style="margin-top:-4px">El mes anterior completo: ventas, cobros, compras, alquiler, lo facturado en 12 meses y planillas.</p>
   <label class="chk"><input type="checkbox" id="rc-act" ${rc.activo?'checked':''}> Enviar todos los meses</label>
   <div class="g2"><label class="f"><span>Día</span><select id="rc-dia">${rcDiaOpts('mensual',dia)}</select></label><label class="f"><span>Hora</span><select id="rc-hora">${horas(hora)}</select></label></div>
   <p style="margin:4px 0 12px">${est}</p>
@@ -1324,7 +1323,7 @@ function rcHtml(){const rc=((S.config||{}).negocio||{}).reporteContador||{};cons
   <button class="btn" data-a="rcprev" data-k="sem">Ver</button><button class="btn" data-a="rcsend" data-k="sem">Enviar</button></div></div></div>
   <div class="actions"><button class="btn pri" data-a="rcsave">Guardar</button></div>`}
 function rcK(el){return el&&el.dataset&&el.dataset.k==='sem'?'sem':$('#rc-mes').value}
-function rcLeer(){return {emails:$('#rc-mail').value.trim(),frecuencia:'mensual',tope:num(($('#rc-tope')||{}).value)||0,semanal:{activo:!!($('#rc-sem')||{}).checked,dia:+(($('#rc-semdia')||{}).value||1),hora:+(($('#rc-semhora')||{}).value||9)},dia:+$('#rc-dia').value,hora:+$('#rc-hora').value,activo:$('#rc-act').checked}}
+function rcLeer(){return {emails:$('#rc-mail').value.trim(),frecuencia:'mensual',tope:0,semanal:{activo:!!($('#rc-sem')||{}).checked,dia:+(($('#rc-semdia')||{}).value||1),hora:+(($('#rc-semhora')||{}).value||9)},dia:+$('#rc-dia').value,hora:+$('#rc-hora').value,activo:$('#rc-act').checked}}
 async function rcLlamar(body){if(mode!=='sb'||!sb){toast('Esto funciona con el servidor conectado.');return null}
   const {data,error}=await sb.functions.invoke('reporte-contador',{body});
   if(error){let m=error.message;try{const j=await error.context.json();m=j.error||m}catch(e){}throw new Error(m)}
