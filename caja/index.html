@@ -631,14 +631,14 @@ function otraModal(id){const v=otras.find(x=>x.id===id);if(!v)return;
   h+='<p class="small muted">Esta venta se hizo en otra caja. Para reimprimirla o facturarla, hacelo desde esa caja.</p>';openModal(h)}
 function ventasDelDia(d){return Object.keys(ventas).map(id=>ventas[id]).filter(v=>v.fecha===d).sort((a,b)=>b.ts-a.ts)}
 function ventasHtml(){
-  cargarOtras();const todas=ui.vcajas!=='esta'&&serverOn();
+  cargarOtras();const todas=serverOn();
   const hoy=ymd(),base=ventasDelDia(hoy).concat(todas?otras.filter(v=>v.fecha===hoy):[]).sort((a,b)=>b.ts-a.ts),vs=base.filter(v=>!v.anulada);
   const tot=vs.reduce((s,v)=>s+v.total,0),fac=vs.filter(v=>v.fiscal.estado==='ok').reduce((s,v)=>s+v.total,0);
   const lista=base.filter(v=>ui.filtro==='todas'||(ui.filtro==='pend'&&(v.sync!=='ok'||v.fiscal.estado==='pendiente'))||(ui.filtro==='fact'&&v.fiscal.estado==='ok')||(ui.filtro==='reg'&&v.factura==='no'));
-  const cajasChips=serverOn()?'<div class="chips">'+[['todas','Todas las cajas'],['esta','Solo esta caja']].map(x=>'<button class="chip '+((ui.vcajas||'todas')===x[0]?'on':'')+'" data-a="vcajas" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'<button class="chip" data-a="votras">Actualizar</button></div>':'';
+  const cajasChips=serverOn()?'<div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button class="btn" data-a="votras">'+icon('sync',18)+'Actualizar</button></div>':'';
   return cajasChips+'<div class="stats"><div><span>Vendido hoy</span><b class="num">'+money(tot)+'</b></div><div><span>Tickets</span><b>'+vs.length+'</b></div><div><span>Facturado</span><b class="num">'+money(fac)+'</b></div><div><span>Solo registrado</span><b class="num">'+money(tot-fac)+'</b></div></div>'+
     '<div class="chips">'+[['todas','Todas'],['pend','Pendientes'],['fact','Facturadas'],['reg','Solo registradas']].map(x=>'<button class="chip '+(ui.filtro===x[0]?'on':'')+'" data-a="filtro" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>'+
-    (lista.length?'<div class="list">'+lista.map(v=>'<button class="li" data-a="venta" data-id="'+v.id+'"><div class="t"><b>'+(v.cajaOtra?'Caja '+esc(v.cajaOtra)+' · ':'')+'Ticket '+v.n+' · '+hhmm(v.ts)+'</b><span>'+esc(v.items.map(i=>i.nombre).join(', '))+'</span><span class="bs">'+estadoBadges(v)+'</span></div><div class="r"><b class="num">'+money(v.total)+'</b><span class="small muted">'+MEDIOS[v.medio]+'</span></div></button>').join('')+'</div>':'<div class="empty">No hay ventas para mostrar.</div>')+
+    (lista.length?'<div class="list">'+lista.map(v=>'<button class="li" data-a="venta" data-id="'+v.id+'"><div class="t"><b>Ticket '+v.n+' · '+hhmm(v.ts)+'</b><span>'+esc(v.items.map(i=>i.nombre).join(', '))+'</span><span class="bs">'+(todas?'<span class="b '+(v.cajaOtra?'neu':'ok')+'" style="font-weight:700">Caja '+esc(v.cajaOtra||caja.num)+'</span> ':'')+estadoBadges(v)+'</span></div><div class="r"><b class="num">'+money(v.total)+'</b><span class="small muted">'+MEDIOS[v.medio]+'</span></div></button>').join('')+'</div>':'<div class="empty">No hay ventas para mostrar.</div>')+
     '<div style="margin-top:12px"><button class="btn" data-a="csv">Exportar ventas de hoy (CSV)</button></div>';
 }
 function ventaModal(id){
