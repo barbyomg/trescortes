@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Tres Cortes · Gestión</title><link rel="icon" href="/icono.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icon-192.png"><meta name="theme-color" content="#1B1919"><link rel="manifest" href="/manifest.webmanifest">
+<title>Tres Cortes · Gestión</title><link rel="icon" href="icono.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#1B1919"><link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
@@ -1531,7 +1531,7 @@ function dibujarSin(){const box=$('#imp-sin');if(!box)return;const sin=M.sinMatc
   box.innerHTML=sin.length?`<p class="small" style="margin:8px 0 4px"><b>No reconocí estos renglones.</b> Elegí a qué corte corresponden (la app lo recuerda para la próxima):</p>`+sin.map((f,k)=>`<div class="g2" style="align-items:center"><span>${esc(f.nombre)}: ${fkg(f.kg)}</span><select data-sin="${k}"><option value="">Ignorar</option>${vac.map(p=>`<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select></div>`).join(''):''}
 async function leerExcel(file){const name=(file.name||'').toLowerCase();
   if(/\.(csv|txt)$/.test(name)){const t=await file.text();return parseFilas(t.split(/\r?\n/).map(l=>l.split(/[;\t,](?=\s*[^\d])|[;\t]/)))}
-  if(!window.XLSX){await new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='/vendor/xlsx.full.min.js';sc.onload=ok;sc.onerror=()=>ko(new Error('No se pudo cargar el lector de Excel'));document.head.appendChild(sc)})}
+  if(!window.XLSX){await new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='vendor/xlsx.full.min.js';sc.onload=ok;sc.onerror=()=>ko(new Error('No se pudo cargar el lector de Excel'));document.head.appendChild(sc)})}
   const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});const ws=wb.Sheets[wb.SheetNames[0]];return parseFilas(XLSX.utils.sheet_to_json(ws,{header:1,raw:true,blankrows:false}))}
 function pagoFields(){return `<div class="g2"><label class="f"><span>Pago</span><select id="c-pago"><option value="cc">A cuenta (lo debo)</option><option value="efectivo">Pagada en efectivo</option><option value="transferencia">Pagada por transferencia</option></select></label>
 <label class="chk" style="align-self:end"><input type="checkbox" id="c-fa" onchange="var w=document.getElementById('c-iva-w');if(w)w.hidden=!this.checked"> Vino con factura</label></div>${cfg().condicion==='RI'?`<label class="f" id="c-iva-w" hidden><span>IVA de la factura (opcional, si no se estima)</span><input id="c-iva" inputmode="decimal" placeholder="$ 0"></label>`:''}`}
