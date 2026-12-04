@@ -1070,13 +1070,13 @@ VIEWS.compras=()=>{
 
 /* ---------- Precios: se marcan productos en la tabla y se suben o bajan juntos ---------- */
 function prUI(){return ui.pr||(ui.pr={sel:{},modo:'up',v:'',a:'ambos',red:100,cat:'Todos',q:''})}
-function prCalc(p){const u=prUI(),v=num(u.v),red=+u.red||1,R=x=>Math.round(x/red)*red;if(!u.sel[p.id]||!v)return null;
+function prCalc(p){const u=prUI(),v=num(u.v),red=+u.red||1,R=x=>Math.round(x/red)*red;if(!u.sel[p.id]||!v||esIns(p))return null;
   let f=1,np=+p.precio||0;if(u.modo==='mg'){if(!p.costo||v>=100)return null;np=R(p.costo/(1-v/100));f=p.precio?np/p.precio:1}else{f=u.modo==='up'?1+v/100:1-v/100;if(f<=0)return null;np=R(np*f)}
   const ap=u.a!=='oferta',ao=u.a!=='precio',out={precio:ap?np:+p.precio};
   if(ao&&p.escala&&+p.escala.precio>0)out.escala={...p.escala,precio:R(+p.escala.precio*f)};
   if(ao&&p.oferta&&+p.oferta.precio>0)out.oferta={...p.oferta,precio:R(+p.oferta.precio*f)};
   if(out.precio===+p.precio&&!out.escala&&!out.oferta)return null;return out}
-function prFilas(){const u=prUI(),n=norm(u.q||'');return prodList().filter(p=>(u.cat==='Todos'||p.cat===u.cat)&&(!n||norm(p.nombre).includes(n)))}
+function prFilas(){const u=prUI(),n=norm(u.q||'');return prodList().filter(p=>!esIns(p)&&(u.cat==='Todos'||p.cat===u.cat)&&(!n||norm(p.nombre).includes(n)))}
 function prTablaHtml(){const u=prUI(),ps=prFilas(),hay=ps.some(p=>prCalc(p)),todos=ps.length&&ps.every(p=>u.sel[p.id]);
   const ofTxt=(p,o)=>`${(o&&o.oferta||enOferta(p)&&p.oferta)?`<br><span class="b warn">Oferta ${money((o&&o.oferta||p.oferta).precio)}${p.oferta&&p.oferta.hasta?' hasta '+fdc(p.oferta.hasta):''}</span>`:''}${(o&&o.escala||escala(p))?`<br><span class="b ok">Desde ${p.unidad==='u'?(+(o&&o.escala||p.escala).desde)+' u':fkg(+(o&&o.escala||p.escala).desde)}: ${money((o&&o.escala||p.escala).precio)}</span>`:''}`;
   return `<div class="tw"><table><thead><tr><th style="width:34px"><input type="checkbox" data-c="pr-all" ${todos?'checked':''} style="width:18px;height:18px;margin:0" title="Marcar todos los de la lista"></th><th>Producto</th><th class="hm">Categoría</th><th class="n">Costo</th><th class="n">Precio</th>${hay?'<th class="n">Nuevo</th>':''}<th class="n hm">Ganás por kg</th><th>Margen</th></tr></thead><tbody>${ps.map(p=>{const o=prCalc(p),pe=o?Object.assign({},p,o):p;
@@ -1090,7 +1090,7 @@ function prBarHtml(){const u=prUI(),n=Object.keys(u.sel).length,ch=prodList().fi
   <label class="f" style="margin:0;width:110px"><span>Redondear a</span><select id="pr-red">${[10,50,100,500].map(r=>`<option value="${r}" ${+u.red===r?'selected':''}>$ ${r}</option>`).join('')}</select></label>
   <button class="btn pri" data-a="praplicar" id="pr-btn" ${ch?'':'disabled'} style="margin-left:auto">${ch?'Aplicar a '+ch+(ch===1?' producto':' productos'):'Aplicar'}</button></div>`}
 function prRefrescar(){const t=$('#pr-tabla');if(t)t.innerHTML=prTablaHtml();const b=$('#pr-bar');if(b){const v=$('#pr-v'),foc=document.activeElement===v,pos=v&&v.selectionStart;b.innerHTML=prBarHtml();if(foc){const nv=$('#pr-v');nv.focus();try{nv.setSelectionRange(pos,pos)}catch(e){}}}}
-VIEWS.precios=()=>{const u=prUI(),cats=['Todos',...CATS.filter(c=>prodList().some(p=>p.cat===c)),...(prodList().some(p=>p.cat==='Insumos')?['Insumos']:[])];
+VIEWS.precios=()=>{const u=prUI(),cats=['Todos',...CATS.filter(c=>prodList().some(p=>p.cat===c))];if(prUI().cat==='Insumos')prUI().cat='Todos';
   return `<div class="head"><div><h1>Precios</h1><p class="sub">Marcá los productos que querés cambiar y subí o bajá su precio con un porcentaje. Las ofertas (precio por cantidad o promoción) pueden cambiar junto con el precio o aparte. Tocá un producto para editarlo a mano.</p></div></div>
   <div id="pr-bar">${prBarHtml()}</div>
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><div class="chips" style="margin:0">${cats.map(c=>`<button class="chip ${u.cat===c?'on':''}" data-a="prcat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div><input id="pr-q" placeholder="Buscar producto…" value="${esc(u.q)}" style="max-width:240px;margin-left:auto"></div>
