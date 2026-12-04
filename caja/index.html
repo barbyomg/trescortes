@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Caja"><link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1B1919">
 <title>Tres Cortes · Caja</title><link rel="icon" href="../icono.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="../icon-192.png"><meta name="theme-color" content="#1B1919">
 <style>
@@ -200,7 +201,7 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600;padding:8px 0
 #printjob .plogo svg{height:100%;width:auto}#printjob .plogo{--acc2:#000}
 @media print{body.pjob>*{display:none!important}body.pjob #printjob{display:block!important;font:13px/1.35 monospace;white-space:pre;color:#000}}
 </style>
-</head>
+<style>.cartbar{padding-bottom:calc(10px + env(safe-area-inset-bottom))}main{padding-bottom:calc(100px + env(safe-area-inset-bottom))}.md{padding-bottom:calc(18px + env(safe-area-inset-bottom))}.toast{bottom:calc(92px + env(safe-area-inset-bottom))}</style></head>
 <body>
 <div id="root"></div>
 <div id="modal"></div>
