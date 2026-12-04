@@ -750,7 +750,7 @@ VIEWS.panel=()=>{
   const dias=[];for(let k=13;k>=0;k--){const d=masDias(h,-k);dias.push({d,v:resumen(d,d).ventas})}const mx=Math.max(1,...dias.map(x=>x.v));
   const dsem=['D','L','M','M','J','V','S'];
   /* pendientes */
-  const low=prodList().filter(p=>p.cat!=='Insumos'&&!p.desde&&!p.desdeRef&&(+p.minimo||0)>0&&(+p.stock||0)<=p.minimo);
+  const low=prodList().filter(p=>p.cat!=='Insumos'&&!p.desde&&!p.desdeRef&&!esMila(p)&&(+p.minimo||0)>0&&(+p.stock||0)<=p.minimo);
   const fiado=Object.values(S.clientes).reduce((s,x)=>s+Math.max(0,saldo(x.movs)),0);
   const deuda=Object.values(S.proveedores).reduce((s,x)=>s+Math.max(0,saldo(x.movs)),0);
   const GD=gastosDet(ym()),faltaF=Object.entries(GD.items).reduce((s,[k,x])=>s+Math.max(0,(+x.monto||0)-(GD.pag[k]||[]).reduce((a,g)=>a+(+g.monto||0),0)),0);
@@ -930,7 +930,7 @@ VIEWS.stock=()=>{
   const ps=prodList().filter(p=>ui.stockCat==='Todos'||p.cat===ui.stockCat);
   const all=prodList();
   const vc=all.reduce((s,p)=>s+Math.max(0,+p.stock||0)*(+p.costo||0),0),vv=all.reduce((s,p)=>s+Math.max(0,+p.stock||0)*(+p.precio||0),0);
-  const low=all.filter(p=>!p.desde&&!p.desdeRef&&(+p.minimo||0)>0&&(+p.stock||0)<=p.minimo).length;
+  const low=all.filter(p=>!p.desde&&!p.desdeRef&&!esMila(p)&&(+p.minimo||0)>0&&(+p.stock||0)<=p.minimo).length;
   return `<div class="head"><div><h1>Stock</h1><p class="sub">Inventario por kilo o por unidad. Se descuenta solo con cada venta y suma con cada compra.</p></div>
   <div class="actions"><button class="btn" data-a="go" data-v="recuento">Recuento de stock</button><button class="btn" data-a="merma">Registrar merma o conteo</button><button class="btn pri" data-a="editprod">Nuevo producto</button></div></div>
   <div class="strip"><div><span class="sl">Productos</span><span class="sv">${all.length}</span></div>
@@ -938,7 +938,7 @@ VIEWS.stock=()=>{
   <div><span class="sl">Valor a precio de venta</span><span class="sv">${money(vv)}</span></div>
   <div><span class="sl">Con stock bajo</span><span class="sv ${low?'neg-v':''}">${low}</span></div></div>
   <div class="chips">${['Todos',...CATS].map(c=>`<button class="chip ${ui.stockCat===c?'on':''}" data-a="stockcat" data-v="${c}">${c}</button>`).join('')}</div>
-  ${ps.length?`<div class="tw"><table><thead><tr><th>Producto</th><th class="hm">Categoría</th><th class="n">Stock</th><th class="n hm">Mínimo</th><th class="n hm">Costo</th><th class="n hm">Valor al costo</th><th>Estado</th></tr></thead><tbody>${ps.map(p=>{const st=+p.stock||0,mi=+p.minimo||0;return `<tr class="click" data-a="editprod" data-id="${p.id}"><td>${esc(p.nombre)}${p.plu?` <span class="small muted">PLU ${esc(p.plu)}</span>`:''}</td><td class="hm">${esc(p.cat)}</td><td class="n">${p.desdeRef?'<span class="small muted">Del despiece de '+esc(p.desdeRef.toLowerCase())+'</span>':p.desde&&prod(p.desde)?'<span class="small muted">Del stock de '+esc(prod(p.desde).nombre)+(+p.desdeRinde&&p.desdeRinde<1?' (rinde '+Math.round(p.desdeRinde*100)+'%)':'')+'</span>':qty(st,p.unidad)}</td><td class="n hm">${mi?qty(mi,p.unidad):'—'}</td><td class="n hm">${p.costo?money(p.costo):'—'}</td><td class="n hm">${money(Math.max(0,st)*(+p.costo||0))}</td><td>${p.desdeRef||p.desde?'':st<=0?'<span class="b bad">Sin stock</span>':st<=mi?'<span class="b warn">Bajo</span>':'<span class="b ok">OK</span>'}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="box muted">No hay productos en esta categoría.</div>'}`;
+  ${ps.length?`<div class="tw"><table><thead><tr><th>Producto</th><th class="hm">Categoría</th><th class="n">Stock</th><th class="n hm">Mínimo</th><th class="n hm">Costo</th><th class="n hm">Valor al costo</th><th>Estado</th></tr></thead><tbody>${ps.map(p=>{const st=+p.stock||0,mi=+p.minimo||0;return `<tr class="click" data-a="editprod" data-id="${p.id}"><td>${esc(p.nombre)}${p.plu?` <span class="small muted">PLU ${esc(p.plu)}</span>`:''}</td><td class="hm">${esc(p.cat)}</td><td class="n">${esMila(p)?'<span class="small muted">Se controla en el recuento</span>':p.desdeRef?'<span class="small muted">Del despiece de '+esc(p.desdeRef.toLowerCase())+'</span>':p.desde&&prod(p.desde)?'<span class="small muted">Del stock de '+esc(prod(p.desde).nombre)+(+p.desdeRinde&&p.desdeRinde<1?' (rinde '+Math.round(p.desdeRinde*100)+'%)':'')+'</span>':qty(st,p.unidad)}</td><td class="n hm">${mi?qty(mi,p.unidad):'—'}</td><td class="n hm">${p.costo?money(p.costo):'—'}</td><td class="n hm">${money(Math.max(0,st)*(+p.costo||0))}</td><td>${p.desdeRef||p.desde||esMila(p)?'':st<=0?'<span class="b bad">Sin stock</span>':st<=mi?'<span class="b warn">Bajo</span>':'<span class="b ok">OK</span>'}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="box muted">No hay productos en esta categoría.</div>'}`;
 };
 
 function insUltCompra(pid){let u=null;const ver=(f,ts,cant,monto,prov)=>{if(!u||f>u.f||(f===u.f&&ts>u.ts))u={f,ts:ts||0,cant,monto,prov}};
