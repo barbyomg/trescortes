@@ -421,6 +421,7 @@ window.addEventListener('offline',()=>{online=false;renderStatus()});
 function render(){
   const root=$('#root');
   if(serverOn()&&!sess){root.innerHTML=loginHtml();return}
+  if(!matrizAbierta()){root.innerHTML=bloqueoHtml();if(!matriz||Date.now()-matriz.ts>5000)chequearMatriz();return}
   root.innerHTML='<header class="bar"><span class="logo" aria-label="Tres Cortes Carnicería">'+LOGO+'</span><div class="who"><b>'+esc(caja.nombre)+'</b><span id="net"></span></div>'+
     '<button class="ib" data-a="sync" aria-label="Sincronizar ahora">'+icon('sync',22)+'</button>'+
     '<button class="ib" data-a="equipo" aria-label="Equipo e impresora">'+icon('gear',22)+'</button></header>'+
@@ -559,6 +560,7 @@ function mixTxt(t){const d=Math.round(mixSum()-t);if(d<0)return '<span class="ne
 function vueltoTxt(t,p){return p>0?(p>=t?'Vuelto <b>'+money(p-t)+'</b>':'Faltan <b>'+money(t-p)+'</b>'):''}
 function cuitOk(c){c=String(c).replace(/\D/g,'');if(c.length!==11)return false;const m=[5,4,3,2,7,6,5,4,3,2];let s=0;for(let i=0;i<10;i++)s+=m[i]*(+c[i]);let v=11-s%11;if(v===11)v=0;if(v===10)v=9;return v===+c[10]}
 async function confirmar(){
+  if(efDestino()){await chequearMatriz();if(!matrizAbierta()){toast('La Caja '+efDestino()+' no tiene el turno abierto.');render();return}}
   const t=cartTotal();
   let pagos=null,medio=ui.medio,vueltoMix=0;
   if(ui.mix){const ps=ui.mix.map(x=>({medio:x.medio,monto:Math.round(num(x.monto))})).filter(x=>x.monto>0);
@@ -704,6 +706,16 @@ function gastosHtml(){
 function efMapa(){return ((cat.config||{}).negocio||{}).efectivoCompartido||{}}
 function efDestino(){const d=efMapa()[String(caja.num)];return d&&d!==String(caja.num)?String(d):''}
 function efOrigenes(){const m=efMapa();return Object.keys(m).filter(k=>String(m[k])===String(caja.num)&&k!==String(caja.num))}
+let matriz=LS.get('matriz',null),matrizCarg=false;
+/* La caja que depende de otra solo se usa con el turno de la caja principal abierto */
+function matrizAbierta(){return !efDestino()||!!(matriz&&matriz.abierta)}
+function chequearMatriz(){if(!efDestino()||!serverOn()||!sess||matrizCarg)return Promise.resolve(matriz);matrizCarg=true;
+  return api.rpc('estado_matriz',{p_caja:String(caja.num)},{timeout:10000}).then(r=>{matrizCarg=false;const antes=matrizAbierta();matriz={abierta:!!(r&&r.abierta),apertura:r&&r.apertura,cierre:r&&r.cierre,ts:Date.now()};LS.set('matriz',matriz);if(antes!==matrizAbierta()||!matrizAbierta())render();return matriz}).catch(()=>{matrizCarg=false;return matriz})}
+function bloqueoHtml(){const d=efDestino(),cerro=!!(matriz&&matriz.apertura&&matriz.cierre&&matriz.cierre>matriz.apertura);
+  return '<header class="bar"><span class="logo" aria-label="Tres Cortes Carnicería">'+LOGO+'</span><div class="who"><b>'+esc(caja.nombre)+'</b><span id="net"></span></div><button class="ib" data-a="equipo" aria-label="Equipo e impresora">'+icon('gear',22)+'</button></header>'+
+    '<main style="padding-top:80px"><div class="box" style="max-width:520px;margin:24px auto;text-align:center"><h2>'+(matriz?(cerro?'La Caja '+esc(d)+' ya cerró el turno':'Esperando la apertura de la Caja '+esc(d)):'Comprobando la Caja '+esc(d)+'…')+'</h2>'+
+    '<p class="muted">'+(matriz?(cerro?'Esta caja queda bloqueada hasta que la Caja '+esc(d)+' vuelva a abrir.':'Esta caja se habilita sola cuando se haga la apertura en la Caja '+esc(d)+'.'):'Un momento.')+'</p>'+
+    '<button class="btn pri big" data-a="matriz">Volver a comprobar</button></div></main>'}
 let tOt=null,tOtTs=0,tOtCarg=false;
 function turnoDesde(){return cierres.length?cierres[cierres.length-1].hasta:0}
 function pedirTurnoOtras(desde,hasta){return api.rpc('turno_otras',{p_caja:String(caja.num),p_desde:desde,p_hasta:hasta},{timeout:12000}).then(r=>r||{})}
@@ -967,6 +979,7 @@ const ACT={
     catch(e){toast(e.message||'No se pudo pedir la factura.',5000)}},
   filtro:el=>{ui.filtro=el.dataset.v;renderBody()},
   venta:el=>String(el.dataset.id).indexOf('o:')===0?otraModal(el.dataset.id):ventaModal(el.dataset.id),
+  matriz:()=>{matriz=matriz||null;chequearMatriz().then(()=>{if(!matrizAbierta())toast('La Caja '+efDestino()+' todavía no tiene el turno abierto.')})},
   vcajas:el=>{ui.vcajas=el.dataset.v;renderBody()},
   votras:()=>{cargarOtras(true);toast('Actualizando ventas de las otras cajas…',1500)},
   csv:()=>saveFile('ventas-'+caja.nombre.replace(/\W+/g,'-')+'-'+ymd()+'.csv',csvVentas(ventasDelDia(ymd()).slice().reverse())),
@@ -1122,7 +1135,7 @@ try{if(POS&&POS.bootOk)POS.bootOk()}catch(e){}
 (function(){if(LS.get('limpiezaPruebas',0))return;const ini=new Date(2026,11,1).getTime();let n=0;
   Object.keys(ventas).forEach(id=>{if(ventas[id].ts<ini){delete ventas[id];const k=outbox.indexOf(id);if(k>=0)outbox.splice(k,1);n++}});
   cierres=cierres.filter(c=>c.hasta>=ini);LS.set('cierres',cierres);if(n)saveVentas();LS.set('limpiezaPruebas',1)})();
-repararVentas();autoCierre();setInterval(()=>{autoCierre();reenviarCierres();reenviarAperturas();if(necesitaApertura()&&!$('#ap-monto')&&!$('#modal .ov'))renderBody()},60000);
+repararVentas();autoCierre();chequearMatriz();setInterval(()=>{chequearMatriz();autoCierre();reenviarCierres();reenviarAperturas();if(necesitaApertura()&&!$('#ap-monto')&&!$('#modal .ov'))renderBody()},60000);
 ui.nuevaVer=null;
 window.__nuevaVersion=function(v){ui.nuevaVer=v;if(!ui.cart.length&&!$('#modal').innerHTML){toast('Actualizando la caja…',1500);setTimeout(function(){POS.reload()},1200)}else toast('Hay una versión nueva de la caja. Se aplica al terminar esta venta.',4000)};
 function aplicarVersion(){if(ui.nuevaVer&&POS&&!ui.cart.length&&!$('#modal').innerHTML)setTimeout(function(){if(!ui.cart.length&&!$('#modal').innerHTML)POS.reload()},4000)}

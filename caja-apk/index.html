@@ -1,5 +1,5 @@
 <!doctype html>
-<!--caja-apk:20261204-1835-->
+<!--caja-apk:20261204-1848-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -583,6 +583,10 @@ function render() {
     root.innerHTML = loginHtml();
     return;
   }
+  if (!matrizAbierta()) {
+    root.innerHTML = bloqueoHtml(), (!matriz || Date.now() - matriz.ts > 5e3) && chequearMatriz();
+    return;
+  }
   root.innerHTML = '<header class="bar"><span class="logo" aria-label="Tres Cortes Carnicer\xEDa">' + LOGO + '</span><div class="who"><b>' + esc(caja.nombre) + '</b><span id="net"></span></div><button class="ib" data-a="sync" aria-label="Sincronizar ahora">' + icon("sync", 22) + '</button><button class="ib" data-a="equipo" aria-label="Equipo e impresora">' + icon("gear", 22) + '</button></header><nav class="tabs" id="tabs"></nav><main id="view"></main><div id="cartbar"></div>', renderStatus(), renderBody();
 }
 function pendientes() {
@@ -787,6 +791,10 @@ function cuitOk(c) {
   return v === 11 && (v = 0), v === 10 && (v = 9), v === +c[10];
 }
 async function confirmar() {
+  if (efDestino() && (await chequearMatriz(), !matrizAbierta())) {
+    toast("La Caja " + efDestino() + " no tiene el turno abierto."), render();
+    return;
+  }
   const t = cartTotal();
   let pagos = null, medio = ui.medio, vueltoMix = 0;
   if (ui.mix) {
@@ -962,6 +970,21 @@ function efDestino() {
 function efOrigenes() {
   const m = efMapa();
   return Object.keys(m).filter((k) => String(m[k]) === String(caja.num) && k !== String(caja.num));
+}
+let matriz = LS.get("matriz", null), matrizCarg = !1;
+function matrizAbierta() {
+  return !efDestino() || !!(matriz && matriz.abierta);
+}
+function chequearMatriz() {
+  return !efDestino() || !serverOn() || !sess || matrizCarg ? Promise.resolve(matriz) : (matrizCarg = !0, api.rpc("estado_matriz", { p_caja: String(caja.num) }, { timeout: 1e4 }).then((r) => {
+    matrizCarg = !1;
+    const antes = matrizAbierta();
+    return matriz = { abierta: !!(r && r.abierta), apertura: r && r.apertura, cierre: r && r.cierre, ts: Date.now() }, LS.set("matriz", matriz), (antes !== matrizAbierta() || !matrizAbierta()) && render(), matriz;
+  }).catch(() => (matrizCarg = !1, matriz)));
+}
+function bloqueoHtml() {
+  const d = efDestino(), cerro = !!(matriz && matriz.apertura && matriz.cierre && matriz.cierre > matriz.apertura);
+  return '<header class="bar"><span class="logo" aria-label="Tres Cortes Carnicer\xEDa">' + LOGO + '</span><div class="who"><b>' + esc(caja.nombre) + '</b><span id="net"></span></div><button class="ib" data-a="equipo" aria-label="Equipo e impresora">' + icon("gear", 22) + '</button></header><main style="padding-top:80px"><div class="box" style="max-width:520px;margin:24px auto;text-align:center"><h2>' + (matriz ? cerro ? "La Caja " + esc(d) + " ya cerr\xF3 el turno" : "Esperando la apertura de la Caja " + esc(d) : "Comprobando la Caja " + esc(d) + "\u2026") + '</h2><p class="muted">' + (matriz ? cerro ? "Esta caja queda bloqueada hasta que la Caja " + esc(d) + " vuelva a abrir." : "Esta caja se habilita sola cuando se haga la apertura en la Caja " + esc(d) + "." : "Un momento.") + '</p><button class="btn pri big" data-a="matriz">Volver a comprobar</button></div></main>';
 }
 let tOt = null, tOtTs = 0, tOtCarg = !1;
 function turnoDesde() {
@@ -1587,6 +1610,11 @@ const ACT = {
     ui.filtro = el.dataset.v, renderBody();
   },
   venta: (el) => String(el.dataset.id).indexOf("o:") === 0 ? otraModal(el.dataset.id) : ventaModal(el.dataset.id),
+  matriz: () => {
+    matriz = matriz || null, chequearMatriz().then(() => {
+      matrizAbierta() || toast("La Caja " + efDestino() + " todav\xEDa no tiene el turno abierto.");
+    });
+  },
   vcajas: (el) => {
     ui.vcajas = el.dataset.v, renderBody();
   },
@@ -1935,8 +1963,8 @@ try {
       k >= 0 && outbox.splice(k, 1), n++;
     }
   }), cierres = cierres.filter((c) => c.hasta >= ini), LS.set("cierres", cierres), n && saveVentas(), LS.set("limpiezaPruebas", 1);
-})(), repararVentas(), autoCierre(), setInterval(() => {
-  autoCierre(), reenviarCierres(), reenviarAperturas(), necesitaApertura() && !$("#ap-monto") && !$("#modal .ov") && renderBody();
+})(), repararVentas(), autoCierre(), chequearMatriz(), setInterval(() => {
+  chequearMatriz(), autoCierre(), reenviarCierres(), reenviarAperturas(), necesitaApertura() && !$("#ap-monto") && !$("#modal .ov") && renderBody();
 }, 6e4), ui.nuevaVer = null, window.__nuevaVersion = function(v) {
   ui.nuevaVer = v, !ui.cart.length && !$("#modal").innerHTML ? (toast("Actualizando la caja\u2026", 1500), setTimeout(function() {
     POS.reload();
