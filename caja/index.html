@@ -701,11 +701,20 @@ function gastosHtml(){
 
 /* ---------- Cierre de turno ---------- */
 /* Apertura: cada día, antes de vender, se cuenta el efectivo del cajón */
+function efMapa(){return ((cat.config||{}).negocio||{}).efectivoCompartido||{}}
+function efDestino(){const d=efMapa()[String(caja.num)];return d&&d!==String(caja.num)?String(d):''}
+function efOrigenes(){const m=efMapa();return Object.keys(m).filter(k=>String(m[k])===String(caja.num)&&k!==String(caja.num))}
+let efOt=null,efOtTs=0,efOtCarg=false;
+function turnoDesde(){return cierres.length?cierres[cierres.length-1].hasta:0}
+function pedirEfOtras(desde,hasta){return api.rpc('efectivo_otras',{p_caja:String(caja.num),p_desde:desde,p_hasta:hasta},{timeout:12000}).then(r=>({cajas:(r&&r.cajas)||[],ventas:+(r&&r.ventas)||0,gastos:+(r&&r.gastos)||0,n:+(r&&r.n)||0}))}
+function cargarEfOtras(force){if(!efOrigenes().length||!serverOn()||!sess||efOtCarg)return;if(!force&&Date.now()-efOtTs<20000)return;efOtCarg=true;
+  pedirEfOtras(turnoDesde(),Date.now()).then(r=>{efOt=r;efOtTs=Date.now();efOtCarg=false;if(ui.view==='cierre')renderBody()}).catch(()=>{efOtCarg=false;efOtTs=Date.now()})}
+const efOtNeto=()=>efOt?efOt.ventas-efOt.gastos:0;
 function saveAperturas(){const lim=ymd(new Date(Date.now()-40*864e5));Object.keys(aperturas).forEach(d=>{if(d<lim&&!aperturas[d].pendiente)delete aperturas[d]});LS.set('aperturas',aperturas)}
-function necesitaApertura(){if(serverOn()&&!(sess&&sess.user))return false;const hoy=ymd();if(aperturas[hoy])return false;
+function necesitaApertura(){if(serverOn()&&!(sess&&sess.user))return false;if(efDestino())return false;const hoy=ymd();if(aperturas[hoy])return false;
   const ini=new Date();ini.setHours(0,0,0,0);return !Object.keys(ventas).some(id=>ventas[id].ts>=ini.getTime())}
 function fondoTurno(hasta){const desde=cierres.length?cierres[cierres.length-1].hasta:0;let f=0;Object.keys(aperturas).forEach(d=>{const a=aperturas[d];if(a.ts>desde&&(!hasta||a.ts<=hasta))f+=+a.monto||0});return f}
-const espEf=c=>(+c.apertura||0)+(c.pm.efectivo||0)-(c.gastosEf||0);
+const espEf=c=>(+c.apertura||0)+(c.pm.efectivo||0)-(c.gastosEf||0)+(+c.efOtras||0);
 function aperturaHtml(){const ult=cierres[cierres.length-1];
   return '<div class="box" style="max-width:520px;margin:24px auto"><h2>Apertura de caja</h2><p class="muted">Antes de empezar a vender, contá el efectivo que hay en el cajón (el cambio con el que arrancás el día).</p>'+
     '<label class="f"><span>Efectivo en el cajón</span><input id="ap-monto" type="number" inputmode="decimal" min="0" autofocus placeholder="$ 0"></label>'+
@@ -721,9 +730,14 @@ function cierreHtml(){
   const vs=turno(),r=resumenTurno(vs);const ult=cierres[cierres.length-1];
   return '<div class="stats"><div><span>Vendido en el turno</span><b class="num">'+money(r.tot)+'</b></div><div><span>Tickets</span><b>'+r.n+'</b></div><div><span>Facturado</span><b class="num">'+money(r.fac)+'</b></div><div><span>Efectivo</span><b class="num">'+money(r.pm.efectivo||0)+'</b></div></div>'+
     '<div class="box">'+Object.keys(MEDIOS).map(k=>'<div class="kv"><span>'+MEDIOS[k]+'</span><b class="num">'+money(r.pm[k]||0)+'</b></div>').join('')+'</div>'+
-    (()=>{const g=sumG(gastosTurno()),f=fondoTurno();return '<div class="box">'+(f?'<div class="kv"><span>Efectivo al abrir</span><b class="num">'+money(f)+'</b></div>':'')+'<div class="kv"><span>Ventas en efectivo</span><b class="num">'+money(r.pm.efectivo||0)+'</b></div>'+(g.t?'<div class="kv"><span>Gastos del turno</span><b class="num">'+money(g.t)+'</b></div><div class="kv"><span>Pagados con efectivo de la caja</span><b class="num">−'+money(g.ef)+'</b></div>':'')+'<div class="kv"><span><b>Efectivo que debería haber</b></span><b class="num">'+money(f+(r.pm.efectivo||0)-g.ef)+'</b></div></div>'})()+
+    (()=>{const g=sumG(gastosTurno()),dest=efDestino();
+      if(dest)return '<div class="box"><div class="kv"><span>Ventas en efectivo</span><b class="num">'+money(r.pm.efectivo||0)+'</b></div>'+(g.ef?'<div class="kv"><span>Gastos pagados con efectivo</span><b class="num">−'+money(g.ef)+'</b></div>':'')+'<p class="small muted" style="margin:8px 0 0">Esta caja comparte el cajón con la <b>Caja '+esc(dest)+'</b>. El efectivo se cuenta en el cierre de la Caja '+esc(dest)+'.</p></div>';
+      const f=fondoTurno(),orig=efOrigenes();if(orig.length)cargarEfOtras();const ot=orig.length?efOtNeto():0,nom=orig.map(x=>'Caja '+esc(x)).join(' y ');
+      return '<div class="box">'+(f?'<div class="kv"><span>Efectivo al abrir</span><b class="num">'+money(f)+'</b></div>':'')+'<div class="kv"><span>Ventas en efectivo'+(orig.length?' de esta caja':'')+'</span><b class="num">'+money(r.pm.efectivo||0)+'</b></div>'+
+        (orig.length?(efOt?'<div class="kv"><span>Ventas en efectivo de la '+nom+'</span><b class="num">'+money(efOt.ventas)+'</b></div>'+(efOt.gastos?'<div class="kv"><span>Gastos de la '+nom+' con efectivo</span><b class="num">−'+money(efOt.gastos)+'</b></div>':''):'<div class="kv"><span>Efectivo de la '+nom+'</span><b class="small muted">'+(serverOn()?'Cargando…':'Sin conexión')+'</b></div>'):'')+
+        (g.t?'<div class="kv"><span>Gastos del turno</span><b class="num">'+money(g.t)+'</b></div><div class="kv"><span>Pagados con efectivo de la caja</span><b class="num">−'+money(g.ef)+'</b></div>':'')+'<div class="kv"><span><b>Efectivo que debería haber</b></span><b class="num">'+money(f+(r.pm.efectivo||0)-g.ef+ot)+'</b></div></div>'})()+
     (r.pend?'<div class="note">Hay '+r.pend+' ventas sin enviar o con factura pendiente. Podés cerrar igual: se envían solas cuando haya conexión.</div>':'')+
-    '<div class="box"><label class="f"><span>Efectivo contado en el cajón (opcional)</span><input id="contado" type="number" inputmode="decimal"></label>'+
+    '<div class="box">'+(efDestino()?'':'<label class="f"><span>Efectivo contado en el cajón (opcional)</span><input id="contado" type="number" inputmode="decimal"></label>')+
     '<button class="btn pri big" data-a="cerrar" '+(r.n?'':'disabled')+'>Cerrar turno e imprimir</button></div>'+
     '<p class="small muted">A las 00:00 el turno se cierra solo con las ventas del día (no hace falta hacerlo a mano). Si el equipo estaba apagado, se cierra al prenderlo.</p>'+
     (ult?'<p class="small muted">Último cierre'+(ult.auto?' (automático)':'')+': '+fdc(ymd(new Date(ult.hasta)))+' '+hhmm(ult.hasta)+', '+money(ult.tot)+'. <button class="btn ghost sm" data-a="reimpcierre">Reimprimir</button></p>':'');
@@ -733,6 +747,9 @@ async function cerrarTurno(){
   const cont=$('#contado')&&$('#contado').value!==''?num($('#contado').value):null;
   const g=sumG(gastosTurno());
   const c={id:'z'+caja.num+'-'+uid(),caja:String(caja.num),nombre:caja.nombre,desde:r.desde,hasta:Date.now(),n:r.n,tot:r.tot,fac:r.fac,pm:r.pm,contado:cont,gastos:g.t,gastosEf:g.ef,apertura:fondoTurno(),usuario:sess&&sess.user?sess.user.email:'',desdeN:vs[0].n,hastaN:vs[vs.length-1].n};
+  const dest=efDestino();if(dest){c.efEn=dest;c.contado=null;c.apertura=0}
+  else if(efOrigenes().length&&serverOn()&&sess){try{const o=await pedirEfOtras(turnoDesde(),c.hasta);c.efOtras=o.ventas-o.gastos;c.efOtrasDet=o}catch(e){if(efOt){c.efOtras=efOtNeto();c.efOtrasDet=efOt}}}
+  efOt=null;efOtTs=0;
   cierres.push(c);if(cierres.length>60)cierres=cierres.slice(-60);LS.set('cierres',cierres);
   if(serverOn()&&sess){api.rpc('registrar_cierre',{p_cierre:c}).catch(()=>{c.pendiente=true;LS.set('cierres',cierres)})}
   if(POS)posPrint(cierreJob(c));
@@ -745,8 +762,11 @@ function autoCierre(){let hechos=0;
     const fin=new Date(vs[0].ts);fin.setHours(24,0,0,0);const dia=vs.filter(v=>v.ts<fin.getTime());if(!dia.length)break;const r=resumenTurno(dia);
     const g=sumG(gastosTurno(fin.getTime()));
     const c={id:'z'+caja.num+'-'+uid(),caja:String(caja.num),nombre:caja.nombre,desde:r.desde,hasta:fin.getTime()-1,n:r.n,tot:r.tot,fac:r.fac,pm:r.pm,contado:null,auto:true,gastos:g.t,gastosEf:g.ef,apertura:fondoTurno(fin.getTime()),dia:d0,usuario:'automático',desdeN:dia[0].n,hastaN:dia[dia.length-1].n};
+    const dest=efDestino();if(dest){c.efEn=dest;c.apertura=0}
+    const desdeT=turnoDesde();
     cierres.push(c);if(cierres.length>60)cierres=cierres.slice(-60);LS.set('cierres',cierres);hechos++;
-    if(serverOn()&&sess){api.rpc('registrar_cierre',{p_cierre:c}).catch(()=>{c.pendiente=true;LS.set('cierres',cierres)})}}
+    if(serverOn()&&sess){(async()=>{if(!dest&&efOrigenes().length){try{const o=await pedirEfOtras(desdeT,c.hasta);c.efOtras=o.ventas-o.gastos;c.efOtrasDet=o;LS.set('cierres',cierres)}catch(e){}}
+      api.rpc('registrar_cierre',{p_cierre:c}).catch(()=>{c.pendiente=true;LS.set('cierres',cierres)})})()}}
   if(hechos){if(ui.view==='cierre')renderBody();toast(hechos===1?'Se cerró solo el turno del día anterior.':'Se cerraron solos '+hechos+' días anteriores.',4000)}}
 function reenviarCierres(){if(!serverOn()||!sess)return;cierres.filter(c=>c.pendiente).forEach(c=>api.rpc('registrar_cierre',{p_cierre:c}).then(()=>{delete c.pendiente;LS.set('cierres',cierres)}).catch(()=>{}))}
 
@@ -800,7 +820,7 @@ function cierreJob(c){const j=jb();j.text('Cierre de turno',{a:'c',b:1,s:2});j.t
   j.lr('Desde',fdc(ymd(new Date(c.desde)))+' '+hhmm(c.desde));j.lr('Hasta',fdc(ymd(new Date(c.hasta)))+' '+hhmm(c.hasta));j.lr('Tickets',c.n+' ('+c.desdeN+' al '+c.hastaN+')');j.hr();
   Object.keys(MEDIOS).forEach(k=>{if(c.pm[k])j.lr(MEDIOS[k],money(c.pm[k]))});j.hr();
   j.lr('TOTAL',money(c.tot),{b:1});j.lr('Facturado',money(c.fac));j.lr('Solo registrado',money(c.tot-c.fac));
-  j.hr();if(c.apertura)j.lr('Efectivo al abrir',money(c.apertura));j.lr('Ventas en efectivo',money(c.pm.efectivo||0));if(c.gastos){j.lr('Gastos del turno',money(c.gastos));j.lr('Gastos con efectivo',money(c.gastosEf||0))}j.lr('Efectivo esperado',money(espEf(c)),{b:1});
+  j.hr();if(c.apertura)j.lr('Efectivo al abrir',money(c.apertura));j.lr('Ventas en efectivo',money(c.pm.efectivo||0));if(c.gastos){j.lr('Gastos del turno',money(c.gastos));j.lr('Gastos con efectivo',money(c.gastosEf||0))}if(c.efOtrasDet){const nm=(c.efOtrasDet.cajas||[]).map(x=>'Caja '+x).join(' y ');j.lr('Efectivo '+nm,money(c.efOtrasDet.ventas));if(c.efOtrasDet.gastos)j.lr('Gastos '+nm,'-'+money(c.efOtrasDet.gastos))}if(c.efEn)j.text('El efectivo se cuenta en la Caja '+c.efEn);else j.lr('Efectivo esperado',money(espEf(c)),{b:1});
   if(c.contado!=null){j.lr('Efectivo contado',money(c.contado));j.lr('Diferencia',money(c.contado-espEf(c)))}
   if(c.usuario)j.text('Cajero: '+c.usuario);j.feed(3);return {lines:j.L,title:'Cierre'}}
 function testJob(nombre){const j=jb();j.logo();j.text('Prueba de impresora',{a:'c',b:1,s:2});j.text(caja.nombre,{a:'c'});j.hr();j.text('Método: '+nombre);
