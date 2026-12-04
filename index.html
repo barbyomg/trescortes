@@ -1027,7 +1027,7 @@ function cmediaModal(editId,an){const ed=editId&&S.compras[editId];const A=an||(
   <div class="box" id="cm-tot" style="margin:6px 0 10px"></div>
   ${pagoFields()}
   <div class="md-foot"><button class="btn" data-a="close">Cancelar</button><button class="btn pri" data-a="cmsave">Guardar compra</button></div>`,'',()=>cmTot());
-  if(ed){$('#c-pago').value=ed.pago||'cc';$('#c-fa').checked=!!ed.facturaA}cmTot()}
+  if(ed){$('#c-pago').value=ed.pago||'cc';faSet(ed)}cmTot()}
 function cmLeer(){if($('#c-caj')){const n=Math.round(num($('#c-caj').value)),kx=num($('#c-kxc').value),p=num($('#c-pkg').value),ps=n>0&&kx>0?Array(n).fill(r3(kx)):[],kg=r3(n*kx);
     return {ps,kg,n,pkg:M.pxc?(kg>0?p*n/kg:0):p,total:Math.round(M.pxc?p*n:kg*p),pc:M.pxc?p:0}}
   const ps=leerPesos($('#c-pesos').value),kg=r3(ps.reduce((s,v)=>s+v,0)),pkg=num($('#c-pkg').value);return {ps,kg,n:ps.length,pkg,total:Math.round(kg*pkg),pc:0}}
@@ -1278,7 +1278,7 @@ VIEWS.contable=()=>{
     (t.items||[]).forEach(it=>{const r=cf.iva[it.cat]!=null?cf.iva[it.cat]:21;const x=alic[r]||(alic[r]={total:0});x.total+=it.sub})});
   let deb=0;Object.entries(alic).forEach(([r,x])=>{x.iva=ivaDe(x.total,+r);x.neto=x.total-x.iva;deb+=x.iva});
   let cred=0;const comprasM=Object.values(S.compras).filter(c=>(c.fecha||'').startsWith(m));
-  comprasM.forEach(c=>{if(!c.facturaA)return;if(c.tipo==='media')cred+=ivaDe(c.total,cf.iva[anim(c)]!=null?cf.iva[anim(c)]:10.5);else(c.rows||[]).forEach(r=>{cred+=ivaDe(r.sub,cf.iva[r.cat]!=null?cf.iva[r.cat]:21)})});
+  comprasM.forEach(c=>{cred+=ivaCompra(c,cf)});
   const neto=ventas-deb,iibb=(cf.condicion==='RI'?neto:ventas)*(cf.iibb||0)/100;
   let acum=0;const desde=ymd(new Date(toDate(b).getFullYear(),toDate(b).getMonth()-11,1));ticketsRange(desde,b).forEach(t=>acum+=t.total);
   const ri=cf.condicion==='RI';
@@ -1286,7 +1286,7 @@ VIEWS.contable=()=>{
   <div class="actions"><div class="monthnav"><button class="btn sm" data-a="mesc" data-v="-1" aria-label="Mes anterior">‹</button><strong>${mesLabel(m)}</strong><button class="btn sm" data-a="mesc" data-v="1" aria-label="Mes siguiente">›</button></div></div></div>
   <div class="note">La facturación electrónica con ARCA no está conectada en este prototipo: los comprobantes que emite son internos. Los importes impositivos son estimados para revisar con tu contador.</div>
   ${ri?`<div class="strip"><div><span class="sl">IVA débito fiscal</span><span class="sv">${money(deb)}</span><span class="ss">Incluido en tus ventas</span></div>
-  <div><span class="sl">IVA crédito fiscal</span><span class="sv">${money(cred)}</span><span class="ss">De compras con factura A</span></div>
+  <div><span class="sl">IVA crédito fiscal</span><span class="sv">${money(cred)}</span><span class="ss">De compras con factura</span></div>
   <div><span class="sl">Saldo de IVA estimado</span><span class="sv ${deb-cred>0?'neg-v':'pos-v'}">${money(deb-cred)}</span><span class="ss">${deb-cred>0?'A pagar':'A favor'}</span></div>
   <div><span class="sl">Ingresos brutos estimado</span><span class="sv">${money(iibb)}</span><span class="ss">${String(cf.iibb).replace('.',',')} % sobre ventas netas</span></div></div>`
   :`<div class="strip"><div><span class="sl">Facturado en el mes</span><span class="sv">${money(ventas)}</span></div><div><span class="sl">Últimos 12 meses</span><span class="sv">${money(acum)}</span><span class="ss">Para controlar tu categoría</span></div><div><span class="sl">Ingresos brutos estimado</span><span class="sv">${money(iibb)}</span></div></div>`}
@@ -1534,7 +1534,10 @@ async function leerExcel(file){const name=(file.name||'').toLowerCase();
   if(!window.XLSX){await new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='/vendor/xlsx.full.min.js';sc.onload=ok;sc.onerror=()=>ko(new Error('No se pudo cargar el lector de Excel'));document.head.appendChild(sc)})}
   const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});const ws=wb.Sheets[wb.SheetNames[0]];return parseFilas(XLSX.utils.sheet_to_json(ws,{header:1,raw:true,blankrows:false}))}
 function pagoFields(){return `<div class="g2"><label class="f"><span>Pago</span><select id="c-pago"><option value="cc">A cuenta (lo debo)</option><option value="efectivo">Pagada en efectivo</option><option value="transferencia">Pagada por transferencia</option></select></label>
-<label class="chk" style="align-self:end"><input type="checkbox" id="c-fa"> Vino con factura A</label></div>`}
+<label class="chk" style="align-self:end"><input type="checkbox" id="c-fa" onchange="var w=document.getElementById('c-iva-w');if(w)w.hidden=!this.checked"> Vino con factura</label></div>${cfg().condicion==='RI'?`<label class="f" id="c-iva-w" hidden><span>IVA de la factura (opcional, si no se estima)</span><input id="c-iva" inputmode="decimal" placeholder="$ 0"></label>`:''}`}
+function faSet(ed){const c=$('#c-fa');if(!c)return;c.checked=!!(ed&&ed.facturaA);const w=$('#c-iva-w');if(w){w.hidden=!c.checked;if(ed&&ed.ivaF)$('#c-iva').value=String(ed.ivaF).replace('.',',')}}
+function faIva(){const i=$('#c-iva');return $('#c-fa').checked&&i&&num(i.value)>0?Math.round(num(i.value)*100)/100:undefined}
+function ivaCompra(c,cf){if(!c.facturaA)return 0;if(+c.ivaF>0)return +c.ivaF;let iv=0;if(c.tipo==='media')iv=ivaDe(c.total,cf.iva[anim(c)]!=null?cf.iva[anim(c)]:10.5);else(c.rows||[]).forEach(r=>{iv+=ivaDe(r.sub,cf.iva[r.cat]!=null?cf.iva[r.cat]:21)});return iv}
 function mediaResModal(editId,animal){const ed=editId&&S.compras[editId];const A=ed?anim(ed):(animal||ui.animal||'Vacuno');ui.animal=A;const AN=ANIMALES[A]||{t:A.toLowerCase(),T:A,peso:'Peso total (kg)'};
   const vac=prodList().filter(p=>p.cat===A&&!esMila(p)&&!p.desde&&!p.desdeRef);if(ed)Object.keys(ed.despiece||{}).forEach(pid=>{const p=prod(pid);if(p&&!vac.some(v=>v.id===pid))vac.push(p)});
   M={metodo:ed&&ed.metodo||'valor',vac:vac.map(p=>p.id),editId:ed?editId:null,animal:A};
@@ -1562,7 +1565,7 @@ function mediaResModal(editId,animal){const ed=editId&&S.compras[editId];const A
   <div class="strip" style="margin-top:12px" id="dsum"></div>
   <div class="md-foot"><button class="btn" data-a="close">Cancelar</button><button class="btn pri" data-a="savemr">${ed?'Guardar cambios':'Guardar compra'}</button></div>`,'wide',mrInput);
   M.manual=!!ed;
-  if(ed){$('#c-prov').value=provName(ed.proveedor);$('#c-fecha').value=ed.fecha;$('#c-pesos').value=(ed.medias&&ed.medias.length?ed.medias:[ed.kg]).map(v=>String(v).replace('.',',')).join(' ');pesosInfo();$('#c-pkg').value=ed.precioKg;$('#c-pago').value=ed.pago||'cc';$('#c-fa').checked=!!ed.facturaA;
+  if(ed){$('#c-prov').value=provName(ed.proveedor);$('#c-fecha').value=ed.fecha;$('#c-pesos').value=(ed.medias&&ed.medias.length?ed.medias:[ed.kg]).map(v=>String(v).replace('.',',')).join(' ');pesosInfo();$('#c-pkg').value=ed.precioKg;$('#c-pago').value=ed.pago||'cc';faSet(ed);
     document.querySelectorAll('.dk').forEach(i=>{const x=(ed.despiece||{})[i.dataset.pid];if(x)i.value=String(x.kg)});
     document.querySelectorAll('[data-a=dmet]').forEach(b=>b.classList.toggle('on',b.dataset.v===M.metodo));if(ed.sinDesposte)llenarRef(true)}
   calcMR();
@@ -1597,7 +1600,7 @@ function mercModal(editId){const ed=editId&&S.compras[editId];
   <div id="mrows"></div><button class="btn sm" data-a="addrow">Agregar renglón</button>
   <div class="tk-total"><span>Total</span><strong id="mtot">${money(0)}</strong></div>
   <div class="md-foot"><button class="btn" data-a="close">Cancelar</button><button class="btn pri" data-a="savemerc">${ed?'Guardar cambios':'Guardar compra'}</button></div>`,'wide',mercInput);
-  if(ed){$('#c-prov').value=provName(ed.proveedor);$('#c-fecha').value=ed.fecha;$('#c-pago').value=ed.pago||'cc';$('#c-fa').checked=!!ed.facturaA}
+  if(ed){$('#c-prov').value=provName(ed.proveedor);$('#c-fecha').value=ed.fecha;$('#c-pago').value=ed.pago||'cc';faSet(ed)}
   drawRows();
 }
 function drawRows(){const ps=prodList();
@@ -1962,7 +1965,7 @@ const ACT={
     const ed=M.editId&&S.compras[M.editId];if(ed&&!ed.sinDesposte&&!ed.estimado){toast('Esta compra tiene los cortes pesados: corregila desde Despostes.');return}if(ed)revertirCompra(M.editId);
     const id=ed?M.editId:uid(),fecha=$('#c-fecha').value||ymd(),pago=$('#c-pago').value,pid=provByName(prov),A=M.animal||'Vacuno',total=cl.total;
     const au=autoDesposte(A,kg,total);
-    replaceDoc('compras',id,{fecha,ts:ed?ed.ts:Date.now(),editada:ed?Date.now():undefined,proveedor:pid,tipo:'media',animal:A,kg,precioKg:pkg,total,kgUtil:au?au.kgU:0,despiece:au?au.desp:{},medias:ps,sinDesposte:au?undefined:true,estimado:au?true:undefined,metodo:'valor',porCajon:!!cl.pc,precioCajon:cl.pc||undefined,pago,facturaA:$('#c-fa').checked});
+    replaceDoc('compras',id,{fecha,ts:ed?ed.ts:Date.now(),editada:ed?Date.now():undefined,proveedor:pid,tipo:'media',animal:A,kg,precioKg:pkg,total,kgUtil:au?au.kgU:0,despiece:au?au.desp:{},medias:ps,sinDesposte:au?undefined:true,estimado:au?true:undefined,metodo:'valor',porCajon:!!cl.pc,precioCajon:cl.pc||undefined,pago,facturaA:$('#c-fa').checked,ivaF:faIva()});
     if(au)Object.entries(au.desp).forEach(([p,x])=>applyStockIn(p,x.kg,x.costo));
     registrarPagoCompra(id,pago,pid,fecha,total,(ps.length>1?unidades(A,ps.length):(ANIMALES[A]||{T:A}).T)+' '+String(kg).replace('.',',')+' kg');
     closeModal();toast((ed?'Compra corregida':'Compra guardada')+': '+fkg(kg)+' por '+money(total)+'.'+(au?' Cortes cargados al stock con el despiece de referencia.':' No hay despiece de referencia de '+A.toLowerCase()+': queda en Despostes para despostar.')+(pago==='cc'?' Queda en la cuenta del proveedor.':''),5000)},
@@ -1984,7 +1987,7 @@ const ACT={
     const ed=M.editId&&S.compras[M.editId];if(ed)revertirCompra(M.editId);
     const fecha=$('#c-fecha').value||ymd(),pago=$('#c-pago').value,fa=$('#c-fa').checked,pid=provByName(prov),id=ed?M.editId:uid();
     const desp={};d.rows.filter(r=>r.kg>0).forEach(r=>{desp[r.pid]={kg:r.kg,costo:Math.round(out[r.pid]),nombre:r.nombre}});
-    replaceDoc('compras',id,{fecha,ts:ed?ed.ts:Date.now(),editada:ed?Date.now():undefined,proveedor:pid,tipo:'media',animal:M.animal||'Vacuno',kg:d.kg,precioKg:d.pkg,total:Math.round(d.total),kgUtil:r3(kgU),metodo:M.metodo,despiece:desp,medias:(M.medias||[]).length?M.medias:[d.kg],estimado:!M.manual,pago,facturaA:fa});
+    replaceDoc('compras',id,{fecha,ts:ed?ed.ts:Date.now(),editada:ed?Date.now():undefined,proveedor:pid,tipo:'media',animal:M.animal||'Vacuno',kg:d.kg,precioKg:d.pkg,total:Math.round(d.total),kgUtil:r3(kgU),metodo:M.metodo,despiece:desp,medias:(M.medias||[]).length?M.medias:[d.kg],estimado:!M.manual,pago,facturaA:fa,ivaF:faIva()});
     if(M.setRef&&S.compras[id])setRefDe(id,S.compras[id]);
     if(ed){const n=((S.config||{}).negocio||{}),rf=(n.despieceRefs||{})[M.animal]||(M.animal==='Vacuno'?n.despieceRef:null);if(rf&&rf.fuente===id)setRefDe(id,S.compras[id])}
     Object.entries(desp).forEach(([p,x])=>applyStockIn(p,x.kg,x.costo));
@@ -2007,18 +2010,18 @@ const ACT={
     if(!rows.length){toast('Cargá al menos un producto con cantidad.');return}
     const ed=M.editId&&S.compras[M.editId];if(ed)revertirCompra(M.editId);
     const total=rows.reduce((s,r)=>s+r.sub,0),fecha=$('#c-fecha').value||ymd(),pago=$('#c-pago').value,fa=$('#c-fa').checked,pid=provByName(prov),id=ed?M.editId:uid();
-    replaceDoc('compras',id,{fecha,ts:ed?ed.ts:Date.now(),editada:ed?Date.now():undefined,proveedor:pid,tipo:'merc',kg:r3(rows.filter(r=>r.unidad!=='u').reduce((s,r)=>s+r.cant,0)),total,rows,pago,facturaA:fa});
+    replaceDoc('compras',id,{fecha,ts:ed?ed.ts:Date.now(),editada:ed?Date.now():undefined,proveedor:pid,tipo:'merc',kg:r3(rows.filter(r=>r.unidad!=='u').reduce((s,r)=>s+r.cant,0)),total,rows,pago,facturaA:fa,ivaF:faIva()});
     rows.forEach(r=>applyStockIn(r.pid,r.cant,r.pu));
     registrarPagoCompra(id,pago,pid,fecha,total,'Compra de mercadería');
     closeModal();toast(ed?'Compra corregida. Stock y cuenta del proveedor actualizados.':'Compra guardada. Stock actualizado.')},
   vercompra:el=>{const c=S.compras[el.dataset.id];if(!c)return;
-    if(c.sinDesposte){openModal(`<h2>Compra de ${(c.medias||[]).length>1?unidades(anim(c),c.medias.length)+(anim(c)==='Vacuno'?' res':''):(ANIMALES[anim(c)]||{T:anim(c)}).T}</h2><p class="muted" style="margin-top:-6px">${fdc(c.fecha)}, ${esc(provName(c.proveedor))}. ${fkg(c.kg)} a ${money(c.precioKg)} el kilo. Todavía sin despostar.</p>${(c.medias||[]).length>1?`<p class="small">Pesos del romaneo: ${c.medias.map(v=>fkg(v)).join(' · ')}</p>`:''}<div class="tk-total"><span>Total ${c.facturaA?'(con factura A)':''}</span><strong>${money(c.total)}</strong></div><div class="md-foot"><button class="btn" data-a="delcompra" data-id="${el.dataset.id}" style="margin-right:auto">Eliminar</button><button class="btn" data-a="cmedia" data-id="${el.dataset.id}">Editar</button><button class="btn pri" data-a="despcompra" data-id="${el.dataset.id}">Despostar</button></div>`);return}
+    if(c.sinDesposte){openModal(`<h2>Compra de ${(c.medias||[]).length>1?unidades(anim(c),c.medias.length)+(anim(c)==='Vacuno'?' res':''):(ANIMALES[anim(c)]||{T:anim(c)}).T}</h2><p class="muted" style="margin-top:-6px">${fdc(c.fecha)}, ${esc(provName(c.proveedor))}. ${fkg(c.kg)} a ${money(c.precioKg)} el kilo. Todavía sin despostar.</p>${(c.medias||[]).length>1?`<p class="small">Pesos del romaneo: ${c.medias.map(v=>fkg(v)).join(' · ')}</p>`:''}<div class="tk-total"><span>Total ${c.facturaA?'(con factura)':''}</span><strong>${money(c.total)}</strong></div><div class="md-foot"><button class="btn" data-a="delcompra" data-id="${el.dataset.id}" style="margin-right:auto">Eliminar</button><button class="btn" data-a="cmedia" data-id="${el.dataset.id}">Editar</button><button class="btn pri" data-a="despcompra" data-id="${el.dataset.id}">Despostar</button></div>`);return}
     const body=c.tipo==='media'?`<p class="muted" style="margin-top:-6px">${fdc(c.fecha)}, ${esc(provName(c.proveedor))}. ${(c.medias||[]).length>1?unidades(anim(c),c.medias.length)+', ':''}${fkg(c.kg)} a ${money(c.precioKg)} el kilo. Rinde ${pct(c.kgUtil/c.kg)}, costo ${c.metodo==='valor'?'por valor':'por peso'}.</p>
       ${(c.medias||[]).length>1?`<p class="small" style="margin-top:-4px">Pesos del romaneo: ${c.medias.map(v=>fkg(v)).join(' · ')}</p>`:''}${c.estimado?'<p class="small muted" style="margin-top:-4px">Cortes estimados con el despiece de referencia.</p>':''}
       <div class="tw"><table><thead><tr><th>Corte</th><th class="n">Kg</th><th class="n">Costo/kg</th><th class="n">Precio hoy</th><th>Margen</th></tr></thead><tbody>${Object.entries(c.despiece||{}).map(([pid,x])=>{const p=prod(pid)||{precio:0,nombre:x.nombre};return `<tr><td>${esc(p.nombre||x.nombre)}</td><td class="n">${fkg(x.kg)}</td><td class="n">${money(x.costo)}</td><td class="n">${money(p.precio)}</td><td>${margenBadge(margen(p.precio,x.costo))}</td></tr>`}).join('')}<tr class="tot"><td>Hueso, grasa y merma</td><td class="n">${fkg(c.kg-c.kgUtil)}</td><td colspan="3"></td></tr></tbody></table></div>`
       :`<p class="muted" style="margin-top:-6px">${fdc(c.fecha)}, ${esc(provName(c.proveedor))}.</p><div class="tw"><table><thead><tr><th>Producto</th><th class="n">Cantidad</th><th class="n">Costo</th><th class="n">Subtotal</th></tr></thead><tbody>${(c.rows||[]).map(r=>`<tr><td>${esc(r.nombre)}</td><td class="n">${qty(r.cant,r.unidad)}</td><td class="n">${money(r.pu)}</td><td class="n">${money(r.sub)}</td></tr>`).join('')}</tbody></table></div>`;
     const ref=despRef(anim(c)),esRef=c.tipo==='media'&&ref&&ref.fuente===el.dataset.id;
-    openModal(`<h2>${c.tipo==='media'?((c.medias||[]).length>1?'Compra de '+unidades(anim(c),c.medias.length)+(anim(c)==='Vacuno'?' res':''):'Desposte de '+(ANIMALES[anim(c)]||{t:anim(c)}).t):'Compra de mercadería'}</h2>${body}<div class="tk-total"><span>Total ${c.facturaA?'(con factura A)':''}</span><strong>${money(c.total)}</strong></div>${c.tipo==='media'?compVentaHtml(compVenta(el.dataset.id)):''}<div class="md-foot">${c.tipo==='media'?(esRef?'<span class="b ok" style="margin-right:auto">Es el despiece de referencia</span>':c.estimado?'<span style="margin-right:auto"></span>':`<button class="btn" data-a="setref" data-id="${el.dataset.id}" style="margin-right:auto">Usar como despiece de referencia</button>`):''}<button class="btn" data-a="delcompra" data-id="${el.dataset.id}">Eliminar</button><button class="btn" data-a="editcompra" data-id="${el.dataset.id}">Editar</button><button class="btn pri" data-a="close">Cerrar</button></div>`,'wide')},
+    openModal(`<h2>${c.tipo==='media'?((c.medias||[]).length>1?'Compra de '+unidades(anim(c),c.medias.length)+(anim(c)==='Vacuno'?' res':''):'Desposte de '+(ANIMALES[anim(c)]||{t:anim(c)}).t):'Compra de mercadería'}</h2>${body}<div class="tk-total"><span>Total ${c.facturaA?'(con factura)':''}</span><strong>${money(c.total)}</strong></div>${c.tipo==='media'?compVentaHtml(compVenta(el.dataset.id)):''}<div class="md-foot">${c.tipo==='media'?(esRef?'<span class="b ok" style="margin-right:auto">Es el despiece de referencia</span>':c.estimado?'<span style="margin-right:auto"></span>':`<button class="btn" data-a="setref" data-id="${el.dataset.id}" style="margin-right:auto">Usar como despiece de referencia</button>`):''}<button class="btn" data-a="delcompra" data-id="${el.dataset.id}">Eliminar</button><button class="btn" data-a="editcompra" data-id="${el.dataset.id}">Editar</button><button class="btn pri" data-a="close">Cerrar</button></div>`,'wide')},
   editcompra:el=>{const c=S.compras[el.dataset.id];if(!c)return;closeModal();c.tipo==='media'?mediaResModal(el.dataset.id):mercModal(el.dataset.id)},
   delcompra:el=>{const id=el.dataset.id,c=S.compras[id];if(!c)return;
     confirmModal(c.tipo==='media'?'Eliminar desposte':'Eliminar compra','Se descuenta del stock lo que sumó esta compra'+(c.pago==='cc'?' y se borra la deuda con '+esc(provName(c.proveedor)):' y se borra el pago de la caja')+'. No se puede deshacer.','Eliminar',()=>{revertirCompra(id);removeDoc('compras',id);
@@ -2098,7 +2101,7 @@ const ACT={
   reptab:el=>{ui.repTab=el.dataset.v;render()},vcsort:el=>{ui.vcSort=el.dataset.v;render()},vccat:el=>{ui.vcCat=el.dataset.v;render()},dsanim:el=>{ui.dsAnim=el.dataset.v;render()},
   csvventas:()=>{const m=ui.mesC;const ts=ticketsRange(m+'-01',m+'-'+pad(daysIn(m)));const rows=[['Fecha','Hora','Ticket','Comprobante','Pago','Cliente','Producto','Cantidad','Unidad','Precio','Subtotal']];ts.forEach(t=>(t.items||[]).forEach(i=>rows.push([t.fecha,fhr(t.ts),t.n,COMPS[t.comp]||'',medioTxt(t),t.cliente?(S.clientes[t.cliente]||{}).nombre||'':'',i.nombre,dec(i.cant),i.unidad,dec(i.precio),dec(i.sub)])));downloadFile('ventas-'+m+'.csv',csv(rows))},
   csviva:()=>{const m=ui.mesC,cf=cfg();const ts=ticketsRange(m+'-01',m+'-'+pad(daysIn(m)));const rows=[['Fecha','Comprobante','Número','Neto 10,5','IVA 10,5','Neto 21','IVA 21','Total']];ts.forEach(t=>{let a={10.5:0,21:0};(t.items||[]).forEach(i=>{const r=cf.iva[i.cat]!=null?cf.iva[i.cat]:21;a[r]=(a[r]||0)+i.sub});const iv1=ivaDe(a[10.5]||0,10.5),iv2=ivaDe(a[21]||0,21);rows.push([t.fecha,COMPS[t.comp]||'',t.n,dec((a[10.5]||0)-iv1),dec(iv1),dec((a[21]||0)-iv2),dec(iv2),dec(t.total)])});downloadFile('libro-iva-ventas-'+m+'.csv',csv(rows))},
-  csvcompras:()=>{const m=ui.mesC,cf=cfg();const rows=[['Fecha','Proveedor','Tipo','Kg','Total','Factura A','IVA crédito','Pago']];Object.values(S.compras).filter(c=>(c.fecha||'').startsWith(m)).sort((a,b)=>a.fecha.localeCompare(b.fecha)).forEach(c=>{let iv=0;if(c.facturaA){if(c.tipo==='media')iv=ivaDe(c.total,cf.iva[anim(c)]!=null?cf.iva[anim(c)]:10.5);else(c.rows||[]).forEach(r=>iv+=ivaDe(r.sub,cf.iva[r.cat]!=null?cf.iva[r.cat]:21))}rows.push([c.fecha,provName(c.proveedor),c.tipo==='media'?'Desposte '+anim(c):'Mercadería',dec(c.kg),dec(c.total),c.facturaA?'Sí':'No',dec(iv),c.pago==='cc'?'A cuenta':MEDIOS[c.pago]||c.pago])});downloadFile('compras-'+m+'.csv',csv(rows))},
+  csvcompras:()=>{const m=ui.mesC,cf=cfg();const rows=[['Fecha','Proveedor','Tipo','Kg','Total','Con factura','IVA crédito','Pago']];Object.values(S.compras).filter(c=>(c.fecha||'').startsWith(m)).sort((a,b)=>a.fecha.localeCompare(b.fecha)).forEach(c=>{const iv=ivaCompra(c,cf);rows.push([c.fecha,provName(c.proveedor),c.tipo==='media'?'Desposte '+anim(c):'Mercadería',dec(c.kg),dec(c.total),c.facturaA?'Sí':'No',dec(iv),c.pago==='cc'?'A cuenta':MEDIOS[c.pago]||c.pago])});downloadFile('compras-'+m+'.csv',csv(rows))},
   arsave:()=>{const pv={};[1,2,3].forEach(c=>{const v=+$('#ar-pv'+c).value;if(v>0)pv[c]=v});
     save('config','negocio',{razon:$('#ar-razon').value.trim(),iibbNro:$('#ar-iibb').value.trim(),inicioAct:$('#ar-ini').value,fiscal:{ptoVta:null}});
     save('config','negocio',{fiscal:{ptoVtaDef:+$('#ar-pv').value||null,ptoVta:pv,entorno:$('#ar-ent').value}});toast('Datos de facturación guardados.')},
