@@ -9,3 +9,8 @@
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/descargas/*.mobileconfig"
+  [headers.values]
+    Content-Type = "application/x-apple-aspen-config"
