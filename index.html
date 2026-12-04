@@ -1335,6 +1335,10 @@ function rcPrevAbrir(){const d=ui.rcPrev;const adj=d.adjuntos||[];const v=d.vist
   openModal(`<h2>Así le llega al contador</h2><p class="small muted" style="margin-top:-6px">${d.k==='sem'?'Resumen semanal':'Cierre del mes'} del ${fdc(d.desde)} al ${fdc(d.hasta)}.</p>${tabs}${body}<div class="md-foot">${v>0?`<button class="btn" data-a="rcbajar" data-i="${v-1}" style="margin-right:auto">Descargar este archivo</button>`:''}<button class="btn pri" data-a="close">Cerrar</button></div>`,'wide')}
 function rcK(el){return el&&el.dataset&&el.dataset.k==='sem'?'sem':$('#rc-mes').value}
 function rcLeer(){return {emails:$('#rc-mail').value.trim(),frecuencia:'mensual',tope:0,semanal:{activo:!!($('#rc-sem')||{}).checked,dia:+(($('#rc-semdia')||{}).value||1),hora:+(($('#rc-semhora')||{}).value||9)},dia:+$('#rc-dia').value,hora:+$('#rc-hora').value,activo:$('#rc-act').checked}}
+async function usrLlamar(body){if(mode!=='sb'||!sb){toast('Esto funciona con el servidor conectado.');return null}
+  const {data,error}=await sb.functions.invoke('usuarios',{body});
+  if(error){let m=error.message;try{const j=await error.context.json();m=j.error||m}catch(e){}throw new Error(m)}
+  if(data&&data.error)throw new Error(data.error);return data}
 async function rcLlamar(body){if(mode!=='sb'||!sb){toast('Esto funciona con el servidor conectado.');return null}
   const {data,error}=await sb.functions.invoke('reporte-contador',{body});
   if(error){let m=error.message;try{const j=await error.context.json();m=j.error||m}catch(e){}throw new Error(m)}
@@ -1396,8 +1400,10 @@ async function arcaLlamar(body){if(mode!=='sb'||!sb){toast('Esto funciona con el
 VIEWS.usuarios=()=>{
   const us=ui.usrs||[];
   return `<div class="head"><div><h1>Usuarios</h1><p class="sub">El cajero solo ve la pantalla de vender. No ve costos, caja, reportes ni puede anular ventas.</p></div></div>
-  <div class="tw"><table><thead><tr><th>Email</th><th>Nombre</th><th>Rol</th></tr></thead><tbody>${us.length?us.map(u=>`<tr><td>${esc(u.email)}</td><td>${esc(u.nombre||'')}</td><td><select data-c="rol" data-uid="${u.user_id}" ${u.user_id===usuario.id?'disabled title="No podés cambiar tu propio rol"':''} style="width:auto"><option value="cajero" ${u.rol==='cajero'?'selected':''}>Cajero</option><option value="admin" ${u.rol==='admin'?'selected':''}>Administrador</option></select></td></tr>`).join(''):'<tr><td colspan="3" class="muted">Cargando…</td></tr>'}</tbody></table></div>
-  <h3>Agregar un usuario</h3><div class="box"><p style="margin:0">En Supabase, entrá a Authentication, Users y tocá Add user. Cargá el email y una contraseña, y marcá Auto Confirm User. El usuario aparece acá como cajero; si hace falta, le cambiás el rol.</p></div>`;
+  <div class="tw"><table><thead><tr><th>Email</th><th>Nombre</th><th>Rol</th><th></th></tr></thead><tbody>${us.length?us.map(u=>`<tr><td>${esc(u.email)}</td><td>${esc(u.nombre||'')}</td><td><select data-c="rol" data-uid="${u.user_id}" ${u.user_id===usuario.id?'disabled title="No podés cambiar tu propio rol"':''} style="width:auto"><option value="cajero" ${u.rol==='cajero'?'selected':''}>Cajero</option><option value="admin" ${u.rol==='admin'?'selected':''}>Administrador</option></select></td><td style="text-align:right"><button class="btn sm" data-a="usrclave" data-uid="${u.user_id}" data-email="${esc(u.email)}">Cambiar contraseña</button></td></tr>`).join(''):'<tr><td colspan="4" class="muted">Cargando…</td></tr>'}</tbody></table></div>
+  <h3>Agregar un usuario</h3><div class="box"><div class="g2"><label class="f"><span>Nombre (cómo aparece en el panel)</span><input id="nu-nombre" placeholder="Ej: Caja 2"></label><label class="f"><span>Email para ingresar</span><input id="nu-email" type="email" autocapitalize="off" placeholder="Ej: caja2@trescortes.com"></label></div>
+  <div class="g2"><label class="f"><span>Contraseña (mínimo 6 caracteres)</span><input id="nu-pass" type="password" autocomplete="new-password"></label><label class="f"><span>Rol</span><select id="nu-rol"><option value="cajero">Cajero</option><option value="admin">Administrador</option></select></label></div>
+  <p class="small muted" style="margin:0 0 10px">El email no tiene que existir de verdad: solo se usa para entrar a la caja.</p><div class="actions" style="margin:0"><button class="btn pri" data-a="usrcrear">Crear usuario</button></div></div>`;
 };
 
 /* ---------- Modales ---------- */
@@ -1796,6 +1802,11 @@ const ACT={
     const {data,error}=await sb.auth.signInWithPassword({email:em,password:pw});
     if(error){b.disabled=false;b.textContent='Ingresar';toast(/invalid/i.test(error.message)?'Email o contraseña incorrectos.':'No se pudo ingresar. Revisá la conexión.');return}
     await sbEnter(data.user)},
+  usrcrear:async el=>{const b={accion:'crear',nombre:$('#nu-nombre').value.trim(),email:$('#nu-email').value.trim(),password:$('#nu-pass').value,rol:$('#nu-rol').value};
+    if(!b.email){toast('Escribí el email.');return}if(b.password.length<6){toast('La contraseña tiene que tener al menos 6 caracteres.');return}
+    el.disabled=true;try{await usrLlamar(b);toast('Usuario creado. Ya puede entrar con ese email y contraseña.',5000);ui.usrs=null;await loadUsuarios()}catch(e){toast(e.message,6000);el.disabled=false}},
+  usrclave:el=>{M={uid:el.dataset.uid};openModal(`<h2>Cambiar contraseña</h2><p class="small muted" style="margin-top:-6px">${esc(el.dataset.email)}</p><label class="f"><span>Contraseña nueva (mínimo 6 caracteres)</span><input id="uc-pass" type="password" autocomplete="new-password"></label><div class="md-foot"><button class="btn" data-a="close">Cancelar</button><button class="btn pri" data-a="usrclaveok">Guardar</button></div>`);setTimeout(()=>{const i=$('#uc-pass');if(i)i.focus()},50)},
+  usrclaveok:async el=>{const pw=$('#uc-pass').value;if(pw.length<6){toast('La contraseña tiene que tener al menos 6 caracteres.');return}el.disabled=true;try{await usrLlamar({accion:'clave',user_id:M.uid,password:pw});closeModal();toast('Contraseña cambiada.')}catch(e){toast(e.message,6000);el.disabled=false}},
   logout:async()=>{if(channel){sb.removeChannel(channel);channel=null}clearInterval(prodTimer);COLS.forEach(c=>S[c]={});ui.cart=[];ui.usrs=null;usuario=null;await sb.auth.signOut();showLogin()},
   ov:(el,e)=>{if(e.target===el)closeModal()},
   close:()=>closeModal(),
