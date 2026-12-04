@@ -620,14 +620,25 @@ function estadoBadges(v){
   else if(v.fiscal.estado==='ok')h+=' <span class="b ok">Factura '+v.factura+'</span>';
   else h+=' <span class="b warn">Factura '+v.factura+' pendiente</span>';
   return h}
+let otras=[],otrasTs=0,otrasCargando=false;
+function cargarOtras(force){if(!serverOn()||!sess||otrasCargando)return;if(!force&&Date.now()-otrasTs<20000)return;otrasCargando=true;const f=ymd();
+  api.rpc('ventas_dia_otras',{p_fecha:f,p_caja:String(caja.num)},{timeout:12000}).then(r=>{otras=(r||[]).map(t=>({id:'o:'+t.id,n:t.n,ts:+t.ts||0,total:+t.total||0,medio:t.medio,pagos:t.pagos,items:t.items||[],factura:t.factura||'no',fiscal:t.fiscal||{estado:'no'},anulada:!!t.anulado,cajaOtra:String(t.caja||''),sync:'ok',fecha:f}));otrasTs=Date.now();otrasCargando=false;if(ui.view==='ventas')renderBody()}).catch(()=>{otrasCargando=false;otrasTs=Date.now()})}
+function otraModal(id){const v=otras.find(x=>x.id===id);if(!v)return;
+  let h='<div class="mh"><div><h2>Caja '+esc(v.cajaOtra)+' · Ticket '+v.n+'</h2><span class="muted small">'+fdc(v.fecha)+' '+hhmm(v.ts)+', '+esc(MEDIOS[v.medio]||v.medio||'')+'</span></div><button class="x" data-a="close" aria-label="Cerrar">×</button></div>'+
+    '<div style="margin-bottom:8px">'+estadoBadges(v)+'</div><ul class="tk">'+v.items.map(i=>'<li><div class="t"><b>'+esc(i.nombre)+'</b><span class="num">'+qty(i.cant,i.unidad)+' × '+money(i.precio)+'</span></div><span class="s num">'+money(i.sub)+'</span></li>').join('')+'</ul>'+
+    '<div class="total"><span class="muted">Total</span><b class="num">'+money(v.total)+'</b></div>';
+  if(v.fiscal.estado==='ok')h+='<div class="box small"><div class="kv"><span>Comprobante</span><b>Factura '+esc(v.factura)+' '+pad(v.fiscal.ptoVta,4)+'-'+pad(v.fiscal.numero,8)+'</b></div><div class="kv"><span>CAE</span><b>'+esc(v.fiscal.cae||'')+'</b></div></div>';
+  h+='<p class="small muted">Esta venta se hizo en otra caja. Para reimprimirla o facturarla, hacelo desde esa caja.</p>';openModal(h)}
 function ventasDelDia(d){return Object.keys(ventas).map(id=>ventas[id]).filter(v=>v.fecha===d).sort((a,b)=>b.ts-a.ts)}
 function ventasHtml(){
-  const hoy=ymd(),vs=ventasDelDia(hoy).filter(v=>!v.anulada);
+  cargarOtras();const todas=ui.vcajas!=='esta'&&serverOn();
+  const hoy=ymd(),base=ventasDelDia(hoy).concat(todas?otras.filter(v=>v.fecha===hoy):[]).sort((a,b)=>b.ts-a.ts),vs=base.filter(v=>!v.anulada);
   const tot=vs.reduce((s,v)=>s+v.total,0),fac=vs.filter(v=>v.fiscal.estado==='ok').reduce((s,v)=>s+v.total,0);
-  const lista=ventasDelDia(hoy).filter(v=>ui.filtro==='todas'||(ui.filtro==='pend'&&(v.sync!=='ok'||v.fiscal.estado==='pendiente'))||(ui.filtro==='fact'&&v.fiscal.estado==='ok')||(ui.filtro==='reg'&&v.factura==='no'));
-  return '<div class="stats"><div><span>Vendido hoy</span><b class="num">'+money(tot)+'</b></div><div><span>Tickets</span><b>'+vs.length+'</b></div><div><span>Facturado</span><b class="num">'+money(fac)+'</b></div><div><span>Solo registrado</span><b class="num">'+money(tot-fac)+'</b></div></div>'+
+  const lista=base.filter(v=>ui.filtro==='todas'||(ui.filtro==='pend'&&(v.sync!=='ok'||v.fiscal.estado==='pendiente'))||(ui.filtro==='fact'&&v.fiscal.estado==='ok')||(ui.filtro==='reg'&&v.factura==='no'));
+  const cajasChips=serverOn()?'<div class="chips">'+[['todas','Todas las cajas'],['esta','Solo esta caja']].map(x=>'<button class="chip '+((ui.vcajas||'todas')===x[0]?'on':'')+'" data-a="vcajas" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'<button class="chip" data-a="votras">Actualizar</button></div>':'';
+  return cajasChips+'<div class="stats"><div><span>Vendido hoy</span><b class="num">'+money(tot)+'</b></div><div><span>Tickets</span><b>'+vs.length+'</b></div><div><span>Facturado</span><b class="num">'+money(fac)+'</b></div><div><span>Solo registrado</span><b class="num">'+money(tot-fac)+'</b></div></div>'+
     '<div class="chips">'+[['todas','Todas'],['pend','Pendientes'],['fact','Facturadas'],['reg','Solo registradas']].map(x=>'<button class="chip '+(ui.filtro===x[0]?'on':'')+'" data-a="filtro" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>'+
-    (lista.length?'<div class="list">'+lista.map(v=>'<button class="li" data-a="venta" data-id="'+v.id+'"><div class="t"><b>Ticket '+v.n+' · '+hhmm(v.ts)+'</b><span>'+esc(v.items.map(i=>i.nombre).join(', '))+'</span><span class="bs">'+estadoBadges(v)+'</span></div><div class="r"><b class="num">'+money(v.total)+'</b><span class="small muted">'+MEDIOS[v.medio]+'</span></div></button>').join('')+'</div>':'<div class="empty">No hay ventas para mostrar.</div>')+
+    (lista.length?'<div class="list">'+lista.map(v=>'<button class="li" data-a="venta" data-id="'+v.id+'"><div class="t"><b>'+(v.cajaOtra?'Caja '+esc(v.cajaOtra)+' · ':'')+'Ticket '+v.n+' · '+hhmm(v.ts)+'</b><span>'+esc(v.items.map(i=>i.nombre).join(', '))+'</span><span class="bs">'+estadoBadges(v)+'</span></div><div class="r"><b class="num">'+money(v.total)+'</b><span class="small muted">'+MEDIOS[v.medio]+'</span></div></button>').join('')+'</div>':'<div class="empty">No hay ventas para mostrar.</div>')+
     '<div style="margin-top:12px"><button class="btn" data-a="csv">Exportar ventas de hoy (CSV)</button></div>';
 }
 function ventaModal(id){
@@ -933,7 +944,9 @@ const ACT={
       const r=await facturar(v);toast(r.ok?'Factura '+l+' emitida.':(r.error||'Queda pendiente.'),4000);ventaModal(v.id)}
     catch(e){toast(e.message||'No se pudo pedir la factura.',5000)}},
   filtro:el=>{ui.filtro=el.dataset.v;renderBody()},
-  venta:el=>ventaModal(el.dataset.id),
+  venta:el=>String(el.dataset.id).indexOf('o:')===0?otraModal(el.dataset.id):ventaModal(el.dataset.id),
+  vcajas:el=>{ui.vcajas=el.dataset.v;renderBody()},
+  votras:()=>{cargarOtras(true);toast('Actualizando ventas de las otras cajas…',1500)},
   csv:()=>saveFile('ventas-'+caja.nombre.replace(/\W+/g,'-')+'-'+ymd()+'.csv',csvVentas(ventasDelDia(ymd()).slice().reverse())),
   cerrar:()=>{if(confirm('¿Cerrar el turno? Se imprime el resumen y el contador del turno vuelve a cero.'))cerrarTurno()},
   reimpcierre:()=>{const c=cierres[cierres.length-1];if(c)posPrint(cierreJob(c))},
