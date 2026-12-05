@@ -1,5 +1,5 @@
 <!doctype html>
-<!--caja-apk:20261205-1226-->
+<!--caja-apk:20261205-2050-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -766,7 +766,7 @@ function milasHtml() {
   const hoy = ymd(), lst = Object.keys(elabs).map((id) => elabs[id]).filter((e) => ymd(new Date(e.ts)) === hoy).sort((a, b) => b.ts - a.ts), st = (e) => e.sync === "ok" ? "" : e.sync === "err" ? '<span class="neg">No se pudo enviar</span>' : '<span class="muted">Sin enviar</span>';
   if (!dests.length) return '<div class="box"><p>No hay productos elaborados cargados. Pedile al due\xF1o que cree las milanesas o las hamburguesas en el panel.</p></div>';
   const ed = ui.mEdit && elabs[ui.mEdit];
-  return ui.mEdit && !ed && (ui.mEdit = null), '<div class="box"' + (ed ? ' style="border:2px solid var(--acc)"' : "") + ">" + (ed ? '<div class="kv" style="margin-bottom:8px"><span><b>Corrigiendo lo cargado a las ' + hhmm(ed.ts) + '</b></span><button class="btn ghost sm" data-a="mcancel">Cancelar</button></div>' : "") + '<div class="lbl" style="margin-top:0">Carne usada para</div><div class="chips">' + (ed ? dests.filter((p) => p.id === ed.destino) : dests).map((p) => '<button class="chip' + (ui.mDest === p.id ? " on" : "") + '" data-a="mdest" data-v="' + p.id + '">' + esc(p.nombre) + "</button>").join("") + "</div>" + ui.mRows.map((r, k) => '<div style="display:flex;gap:8px;align-items:flex-end;margin-top:8px"><label class="f" style="flex:2;margin:0"><span>' + (k ? "" : "Corte") + '</span><select class="mcorte" data-k="' + k + '"><option value="">Eleg\xED el corte</option>' + ["Vacuno", "Cerdo", "Pollo"].map((c) => {
+  return ui.mEdit && !ed && (ui.mEdit = null), '<div class="box"' + (ed ? ' style="border:2px solid var(--accent)"' : "") + ">" + (ed ? '<div class="kv" style="margin-bottom:8px"><span><b>Corrigiendo lo cargado a las ' + hhmm(ed.ts) + '</b></span><button class="btn ghost sm" data-a="mcancel">Cancelar</button></div>' : "") + '<div class="lbl" style="margin-top:0">Carne usada para</div><div class="chips">' + (ed ? dests.filter((p) => p.id === ed.destino) : dests).map((p) => '<button class="chip' + (ui.mDest === p.id ? " on" : "") + '" data-a="mdest" data-v="' + p.id + '">' + esc(p.nombre) + "</button>").join("") + "</div>" + ui.mRows.map((r, k) => '<div style="display:flex;gap:8px;align-items:flex-end;margin-top:8px"><label class="f" style="flex:2;margin:0"><span>' + (k ? "" : "Corte") + '</span><select class="mcorte" data-k="' + k + '"><option value="">Eleg\xED el corte</option>' + ["Vacuno", "Cerdo", "Pollo"].map((c) => {
     const g = cortes.filter((p) => p.cat === c);
     return g.length ? '<optgroup label="' + c + '">' + g.map((p) => '<option value="' + p.id + '"' + (r.pid === p.id ? " selected" : "") + ">" + esc(p.nombre) + "</option>").join("") + "</optgroup>" : "";
   }).join("") + '</select></label><label class="f" style="flex:1;margin:0"><span>' + (k ? "" : "Kilos") + '</span><input class="mkg" data-k="' + k + '" type="number" inputmode="decimal" step="0.001" min="0" placeholder="0" value="' + esc(r.kg) + '"></label>' + (ui.mRows.length > 1 ? '<button class="btn ghost sm" data-a="mrm" data-k="' + k + '" aria-label="Quitar">\xD7</button>' : "") + "</div>").join("") + '<button class="chip" data-a="madd" style="margin-top:10px">+ Otro corte</button><div class="kv" style="margin-top:10px"><span>Total</span><b class="num" id="mtot">' + qty(r3(ui.mRows.reduce((s, r) => s + num(r.kg), 0)), "kg") + '</b></div><button class="btn pri big" style="margin-top:12px" data-a="msave">' + (ed ? "Guardar cambios" : "Guardar carne usada") + '</button></div><div class="lbl">Cargado hoy</div>' + (lst.length ? '<div class="box">' + lst.map((e) => '<div class="kv"><span>' + hhmm(e.ts) + " \xB7 " + esc((cat.productos[e.destino] || {}).nombre || "") + '<br><small class="muted">' + e.cortes.map((c) => esc(c.nombre) + " " + qty(c.kg, "kg")).join(" \xB7 ") + " " + st(e) + (e.err ? " " + esc(e.err) : "") + '</small></span><span style="text-align:right"><b class="num">' + qty(e.kg, "kg") + '</b><br><button class="btn ghost sm" data-a="medit" data-id="' + e.id + '">Editar</button></span></div>').join("") + "</div>" : '<div class="empty">Todav\xEDa no se carg\xF3 carne para elaborados hoy.</div>');
@@ -906,7 +906,7 @@ function ventaModal(id) {
   const v = ventas[id];
   if (!v) return;
   M = { ventaId: id };
-  let h = '<div class="mh"><div><h2>Ticket ' + v.n + '</h2><span class="muted small">' + fdc(v.fecha) + " " + hhmm(v.ts) + ", " + medioTxt(v) + (v.cliente && cat.clientes[v.cliente] ? ", " + esc(cat.clientes[v.cliente].nombre) : "") + '</span></div><button class="x" data-a="close" aria-label="Cerrar">\xD7</button></div><div style="margin-bottom:8px">' + estadoBadges(v) + '</div><ul class="tk">' + v.items.map((i) => '<li><div class="t"><b>' + esc(i.nombre) + '</b><span class="num">' + qty(i.cant, i.unidad) + " \xD7 " + money(i.precio) + '</span></div><span class="s num">' + money(i.sub) + "</span></li>").join("") + '</ul><div class="total"><span class="muted">Total</span><b class="num">' + money(v.total) + "</b></div>";
+  let h = '<div class="mh"><div><h2>Ticket ' + v.n + '</h2><span class="muted small">' + fdc(v.fecha) + " " + hhmm(v.ts) + ", " + medioTxt(v) + (v.cliente && cat.clientes[v.cliente] ? ", " + esc(cat.clientes[v.cliente].nombre) : "") + '</span></div><div style="display:flex;gap:6px;align-items:flex-start">' + (!v.anulada && serverOn() ? '<button class="btn ghost sm" style="color:var(--bad);border:1.5px solid var(--bad);padding:4px 12px" data-a="anular" data-id="' + v.id + '">Anular</button>' : "") + '<button class="x" data-a="close" aria-label="Cerrar">\xD7</button></div></div><div style="margin-bottom:8px">' + estadoBadges(v) + '</div><ul class="tk">' + v.items.map((i) => '<li><div class="t"><b>' + esc(i.nombre) + '</b><span class="num">' + qty(i.cant, i.unidad) + " \xD7 " + money(i.precio) + '</span></div><span class="s num">' + money(i.sub) + "</span></li>").join("") + '</ul><div class="total"><span class="muted">Total</span><b class="num">' + money(v.total) + "</b></div>";
   v.fiscal.estado === "ok" && (h += '<div class="box small"><div class="kv"><span>Comprobante</span><b>Factura ' + v.factura + " " + pad(v.fiscal.ptoVta, 4) + "-" + pad(v.fiscal.numero, 8) + '</b></div><div class="kv"><span>CAE</span><b>' + esc(v.fiscal.cae) + '</b></div><div class="kv"><span>Vencimiento CAE</span><b>' + esc(v.fiscal.caeVto || "") + "</b></div></div>"), v.fiscal.err && v.fiscal.estado !== "ok" && (h += '<div class="note">' + esc(v.fiscal.err) + "</div>"), v.sync === "err" && (h += '<div class="note">' + esc(v.err || "El servidor rechaz\xF3 la venta.") + "</div>");
   const canFactLater = serverOn() && v.factura === "no" && !v.anulada;
   h += '<div class="foot"><button class="btn" data-a="imprimir" data-id="' + v.id + '">' + icon("print", 18) + "Reimprimir</button>" + (v.sync === "err" ? '<button class="btn" data-a="reenviar" data-id="' + v.id + '">Reenviar</button>' : "") + (v.factura !== "no" && v.fiscal.estado !== "ok" ? '<button class="btn pri" data-a="reintentar" data-id="' + v.id + '">Facturar ahora</button>' : "") + "</div>", canFactLater && (h += '<div class="lbl" style="margin-top:16px">\xBFTe pidieron factura de esta venta?</div><div class="foot" style="margin-top:0">' + letras().map((l) => '<button class="btn" data-a="factdespues" data-id="' + v.id + '" data-v="' + l + '">Emitir factura ' + l + "</button>").join("") + "</div>"), openModal(h);
@@ -1426,6 +1426,42 @@ const ACT = {
   },
   mrm: (el) => {
     ui.mRows.splice(+el.dataset.k, 1), renderBody();
+  },
+  anular: (el) => {
+    const v = ventas[el.dataset.id];
+    if (v) {
+      if (v.fiscal && (v.fiscal.estado === "ok" || v.fiscal.estado === "pendiente")) {
+        toast("Esta venta tiene factura: para anularla hay que hacer una nota de cr\xE9dito. Avisale al due\xF1o.", 7e3);
+        return;
+      }
+      if (v.sync !== "ok") {
+        toast("Esta venta todav\xEDa no se envi\xF3. Esper\xE1 a que se env\xEDe y prob\xE1 de nuevo.", 6e3);
+        return;
+      }
+      if (v.ts <= turnoDesde()) {
+        toast("Ese turno ya se cerr\xF3. La puede anular el due\xF1o desde el panel.", 6e3);
+        return;
+      }
+      M = { anularId: v.id }, openModal('<div class="mh"><div><h2>Anular ticket ' + v.n + '</h2><span class="muted small">' + money(v.total) + ", " + medioTxt(v) + '</span></div><button class="x" data-a="close" aria-label="Cerrar">\xD7</button></div><p class="small">La venta deja de contar en la caja y en los reportes, y la mercader\xEDa vuelve al stock. Si se cobr\xF3, devolv\xE9 la plata al cliente.</p><label class="f"><span>\xBFPor qu\xE9 se anula?</span><input id="an-mot" maxlength="200" placeholder="Ej: cargu\xE9 mal el peso"></label><div class="foot"><button class="btn" data-a="close">Volver</button><button class="btn pri" data-a="anularok">Anular venta</button></div>'), setTimeout(() => {
+        const i = $("#an-mot");
+        i && i.focus();
+      }, 50);
+    }
+  },
+  anularok: async (el) => {
+    const v = ventas[M.anularId];
+    if (!v) return;
+    const mot = ($("#an-mot").value || "").trim();
+    if (!mot) {
+      toast("Escrib\xED por qu\xE9 se anula.");
+      return;
+    }
+    el.disabled = !0;
+    try {
+      await api.rpc("anular_venta_caja", { p_fecha: v.fecha, p_id: v.id, p_motivo: mot }), v.anulada = !0, v.anuladaTs = Date.now(), v.motivoAnulacion = mot, saveVentas(), closeModal(), toast("Ticket " + v.n + " anulado."), renderBody();
+    } catch (e) {
+      el.disabled = !1, toast(e.message || "No se pudo anular.", 7e3);
+    }
   },
   medit: (el) => {
     const e = elabs[el.dataset.id];

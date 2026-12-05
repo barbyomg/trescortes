@@ -550,7 +550,7 @@ function milasHtml(){const ps=prodList(),dests=ps.filter(esMila),cortes=ps.filte
   const st=e=>e.sync==='ok'?'':e.sync==='err'?'<span class="neg">No se pudo enviar</span>':'<span class="muted">Sin enviar</span>';
   if(!dests.length)return '<div class="box"><p>No hay productos elaborados cargados. Pedile al dueño que cree las milanesas o las hamburguesas en el panel.</p></div>';
   const ed=ui.mEdit&&elabs[ui.mEdit];if(ui.mEdit&&!ed)ui.mEdit=null;
-  return '<div class="box"'+(ed?' style="border:2px solid var(--acc)"':'')+'>'+(ed?'<div class="kv" style="margin-bottom:8px"><span><b>Corrigiendo lo cargado a las '+hhmm(ed.ts)+'</b></span><button class="btn ghost sm" data-a="mcancel">Cancelar</button></div>':'')+'<div class="lbl" style="margin-top:0">Carne usada para</div><div class="chips">'+(ed?dests.filter(p=>p.id===ed.destino):dests).map(p=>'<button class="chip'+(ui.mDest===p.id?' on':'')+'" data-a="mdest" data-v="'+p.id+'">'+esc(p.nombre)+'</button>').join('')+'</div>'+
+  return '<div class="box"'+(ed?' style="border:2px solid var(--accent)"':'')+'>'+(ed?'<div class="kv" style="margin-bottom:8px"><span><b>Corrigiendo lo cargado a las '+hhmm(ed.ts)+'</b></span><button class="btn ghost sm" data-a="mcancel">Cancelar</button></div>':'')+'<div class="lbl" style="margin-top:0">Carne usada para</div><div class="chips">'+(ed?dests.filter(p=>p.id===ed.destino):dests).map(p=>'<button class="chip'+(ui.mDest===p.id?' on':'')+'" data-a="mdest" data-v="'+p.id+'">'+esc(p.nombre)+'</button>').join('')+'</div>'+
     ui.mRows.map((r,k)=>'<div style="display:flex;gap:8px;align-items:flex-end;margin-top:8px"><label class="f" style="flex:2;margin:0"><span>'+(k?'':'Corte')+'</span><select class="mcorte" data-k="'+k+'"><option value="">Elegí el corte</option>'+['Vacuno','Cerdo','Pollo'].map(c=>{const g=cortes.filter(p=>p.cat===c);return g.length?'<optgroup label="'+c+'">'+g.map(p=>'<option value="'+p.id+'"'+(r.pid===p.id?' selected':'')+'>'+esc(p.nombre)+'</option>').join('')+'</optgroup>':''}).join('')+'</select></label><label class="f" style="flex:1;margin:0"><span>'+(k?'':'Kilos')+'</span><input class="mkg" data-k="'+k+'" type="number" inputmode="decimal" step="0.001" min="0" placeholder="0" value="'+esc(r.kg)+'"></label>'+(ui.mRows.length>1?'<button class="btn ghost sm" data-a="mrm" data-k="'+k+'" aria-label="Quitar">×</button>':'')+'</div>').join('')+
     '<button class="chip" data-a="madd" style="margin-top:10px">+ Otro corte</button><div class="kv" style="margin-top:10px"><span>Total</span><b class="num" id="mtot">'+qty(r3(ui.mRows.reduce((s,r)=>s+num(r.kg),0)),'kg')+'</b></div>'+
     '<button class="btn pri big" style="margin-top:12px" data-a="msave">'+(ed?'Guardar cambios':'Guardar carne usada')+'</button></div>'+
@@ -646,7 +646,7 @@ function ventasHtml(){
 }
 function ventaModal(id){
   const v=ventas[id];if(!v)return;M={ventaId:id};
-  let h='<div class="mh"><div><h2>Ticket '+v.n+'</h2><span class="muted small">'+fdc(v.fecha)+' '+hhmm(v.ts)+', '+medioTxt(v)+(v.cliente&&cat.clientes[v.cliente]?', '+esc(cat.clientes[v.cliente].nombre):'')+'</span></div><button class="x" data-a="close" aria-label="Cerrar">×</button></div>'+
+  let h='<div class="mh"><div><h2>Ticket '+v.n+'</h2><span class="muted small">'+fdc(v.fecha)+' '+hhmm(v.ts)+', '+medioTxt(v)+(v.cliente&&cat.clientes[v.cliente]?', '+esc(cat.clientes[v.cliente].nombre):'')+'</span></div><div style="display:flex;gap:6px;align-items:flex-start">'+(!v.anulada&&serverOn()?'<button class="btn ghost sm" style="color:var(--bad);border:1.5px solid var(--bad);padding:4px 12px" data-a="anular" data-id="'+v.id+'">Anular</button>':'')+'<button class="x" data-a="close" aria-label="Cerrar">×</button></div></div>'+
     '<div style="margin-bottom:8px">'+estadoBadges(v)+'</div>'+
     '<ul class="tk">'+v.items.map(i=>'<li><div class="t"><b>'+esc(i.nombre)+'</b><span class="num">'+qty(i.cant,i.unidad)+' × '+money(i.precio)+'</span></div><span class="s num">'+money(i.sub)+'</span></li>').join('')+'</ul>'+
     '<div class="total"><span class="muted">Total</span><b class="num">'+money(v.total)+'</b></div>';
@@ -927,6 +927,17 @@ const ACT={
   mdest:el=>{ui.mDest=el.dataset.v;document.querySelectorAll('[data-a=mdest]').forEach(b=>b.classList.toggle('on',b===el))},
   madd:()=>{ui.mRows.push({pid:'',kg:''});renderBody()},
   mrm:el=>{ui.mRows.splice(+el.dataset.k,1);renderBody()},
+  anular:el=>{const v=ventas[el.dataset.id];if(!v)return;
+    if(v.fiscal&&(v.fiscal.estado==='ok'||v.fiscal.estado==='pendiente')){toast('Esta venta tiene factura: para anularla hay que hacer una nota de crédito. Avisale al dueño.',7000);return}
+    if(v.sync!=='ok'){toast('Esta venta todavía no se envió. Esperá a que se envíe y probá de nuevo.',6000);return}
+    if(v.ts<=turnoDesde()){toast('Ese turno ya se cerró. La puede anular el dueño desde el panel.',6000);return}
+    M={anularId:v.id};openModal('<div class="mh"><div><h2>Anular ticket '+v.n+'</h2><span class="muted small">'+money(v.total)+', '+medioTxt(v)+'</span></div><button class="x" data-a="close" aria-label="Cerrar">×</button></div>'+
+      '<p class="small">La venta deja de contar en la caja y en los reportes, y la mercadería vuelve al stock. Si se cobró, devolvé la plata al cliente.</p>'+
+      '<label class="f"><span>¿Por qué se anula?</span><input id="an-mot" maxlength="200" placeholder="Ej: cargué mal el peso"></label>'+
+      '<div class="foot"><button class="btn" data-a="close">Volver</button><button class="btn pri" data-a="anularok">Anular venta</button></div>');setTimeout(()=>{const i=$('#an-mot');if(i)i.focus()},50)},
+  anularok:async el=>{const v=ventas[M.anularId];if(!v)return;const mot=($('#an-mot').value||'').trim();if(!mot){toast('Escribí por qué se anula.');return}
+    el.disabled=true;try{await api.rpc('anular_venta_caja',{p_fecha:v.fecha,p_id:v.id,p_motivo:mot});v.anulada=true;v.anuladaTs=Date.now();v.motivoAnulacion=mot;saveVentas();closeModal();toast('Ticket '+v.n+' anulado.');renderBody()}
+    catch(e){el.disabled=false;toast(e.message||'No se pudo anular.',7000)}},
   medit:el=>{const e=elabs[el.dataset.id];if(!e)return;ui.mEdit=e.id;ui.mDest=e.destino;ui.mRows=e.cortes.map(c=>({pid:c.pid,kg:String(c.kg)}));renderBody();window.scrollTo(0,0)},
   mcancel:()=>{ui.mEdit=null;ui.mRows=[{pid:'',kg:''}];renderBody()},
   msave:async()=>{const d=cat.productos[ui.mDest];if(!d){toast('Elegí para qué producto es.');return}
