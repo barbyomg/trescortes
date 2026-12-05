@@ -1160,8 +1160,15 @@ function elabModal(editId){const ed=editId&&S.elaboraciones[editId];const ps=pro
   <div class="md-foot"><button class="btn" data-a="close">Cancelar</button><button class="btn pri" data-a="saveelab">${ed?'Guardar cambios':'Guardar'}</button></div>`,'wide',e=>{const t=e&&e.target;if(t&&t.dataset&&t.dataset.er!=null){M.rows[+t.dataset.er][t.dataset.f]=t.value;elabTot()}});
   draw()}
 function elabTot(){let kg=0,c=0;M.rows.forEach(r=>{const p=prod(r.pid),k=num(r.kg);if(p&&k>0){kg+=k;c+=k*(+p.costo||0)}});const e=$('#etot');if(e)e.innerHTML=fkg(r3(kg))+' · costo '+money(c)}
+/* Si el corte sale del stock de otro (preparado con rinde o despiece de referencia), el costo y los kilos salen del origen, igual que en una venta */
+function elabOrigen(pid,kg){const p=S.productos[pid]||{},d=p.desde&&p.desde!==pid&&S.productos[p.desde];
+  if(d){let r=+p.desdeRinde||1;if(!(r>0&&r<=1))r=1;return {costo:Math.round((+d.costo||0)/r),partes:{[p.desde]:r3(kg/r)}}}
+  const refs=((S.config||{}).negocio||{}).despieceRefs||{},ref=p.desdeRef&&refs[p.desdeRef];
+  if(ref&&ref.cortes){let c=0;const pt={};Object.entries(ref.cortes).forEach(([k,f])=>{const x=r3(kg*f);if(x>0&&k!==pid){pt[k]=x;c+=x*(+(S.productos[k]||{}).costo||0)}});if(Object.keys(pt).length)return {costo:Math.round(c/(kg||1)),partes:pt}}
+  return {costo:+p.costo||0}}
 function aplicarElab(e,signo){/* signo -1: aplica (descuenta cortes, suma al destino); +1: revierte */
-  (e.cortes||[]).forEach(c=>{const p=S.productos[c.pid];if(p)save('productos',c.pid,{stock:r3((+p.stock||0)+signo*c.kg)})});
+  (e.cortes||[]).forEach(c=>{if(c.partes&&typeof c.partes==='object'){Object.entries(c.partes).forEach(([k,x])=>{const q=S.productos[k];if(q)save('productos',k,{stock:r3((+q.stock||0)+signo*(+x||0))})});return}
+    const p=S.productos[c.pid];if(p)save('productos',c.pid,{stock:r3((+p.stock||0)+signo*c.kg)})});
   const d=S.productos[e.destino];if(d)save('productos',e.destino,{stock:r3((+d.stock||0)-signo*e.kg)})}
 VIEWS.pagos=()=>{const ds=deudaCompras(),pend=ds.filter(v=>v.pend>0).sort((a,b)=>a.ts-b.ts),hoy=Date.now();
   const m=ui.mesPP||(ui.mesPP=ym());const pagos=[];Object.entries(S.proveedores||{}).forEach(([pid,p])=>Object.entries(p.movs||{}).forEach(([id,x])=>{if(+x.monto<0&&String(x.fecha||'').slice(0,7)===m)pagos.push({...x,id,pid,prov:p.nombre})}));pagos.sort((a,b)=>b.ts-a.ts);
@@ -1883,7 +1890,7 @@ const ACT={
   addelrow:()=>{M.rows.push({pid:'',kg:''});M.draw()},
   rmerow:el=>{M.rows.splice(+el.dataset.k,1);if(!M.rows.length)M.rows.push({pid:'',kg:''});M.draw()},
   saveelab:()=>{const dest=$('#e-dest').value,fecha=$('#e-fecha').value||ymd(),dp=prod(dest);if(!dp){toast('Elegí para qué producto es.');return}
-    const cortes=M.rows.filter(r=>r.pid&&num(r.kg)>0).map(r=>{const p=prod(r.pid);return {pid:r.pid,nombre:p.nombre,kg:r3(num(r.kg)),costo:+p.costo||0}});
+    const cortes=M.rows.filter(r=>r.pid&&num(r.kg)>0).map(r=>{const p=prod(r.pid),kg=r3(num(r.kg)),o=elabOrigen(r.pid,kg);return Object.assign({pid:r.pid,nombre:p.nombre,kg,costo:o.costo},o.partes?{partes:o.partes}:{})});
     if(!cortes.length){toast('Cargá al menos un corte con sus kilos.');return}
     const kg=r3(cortes.reduce((s,c)=>s+c.kg,0)),costoCarne=Math.round(cortes.reduce((s,c)=>s+c.kg*c.costo,0));
     const oldKg=M.editId&&S.elaboraciones[M.editId]&&S.elaboraciones[M.editId].fecha>=masDias(ymd(),-29)?+S.elaboraciones[M.editId].kg||0:0;
