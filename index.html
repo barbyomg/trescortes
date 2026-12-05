@@ -888,6 +888,17 @@ function milaEst(p){if(p.contadoKg==null||!p.contado)return null;return r3(+p.co
 function milaStockHtml(p){const e=milaEst(p);if(e==null)return '<span class="small muted">Se calcula desde el recuento</span>';
   return `<b class="${e<=0?'neg-v':''}">≈ ${qty(Math.max(0,e),p.unidad||'kg')}</b><br><span class="small muted">${p.rindeElab?'rinde '+String(Math.round(p.rindeElab*100)/100).replace('.',',')+' kg por kg de carne':'rinde a calcular en el próximo recuento'}</span>`}
 /* Revisar: falta bastante más de lo que razonablemente se pierde respecto de lo vendido */
+/* Cosas que parecen errores de carga en el recuento: devuelve {motivo} o null */
+function recAlerta(p,cont){const u=p.unidad||'kg',f=x=>qty(r3(x),u);
+  if(esIns(p))return null;
+  if(esMila(p)){if(p.contadoKg==null||!p.contado)return null;const carne=carneDesde(p),vend=recVendido(p),base=+p.contadoKg;
+    if(carne>=1){const rr=(vend+cont-base)/carne;if(rr<0.7||rr>2.5)return {motivo:`Con lo que pesaste, cada kg de carne habría dado ${String(Math.round(rr*100)/100).replace('.',',')} kg de milanesas (lo normal es entre 0,7 y 2,5). Contado la vez pasada: ${f(base)}, carne cargada: ${f(carne)}, vendido: ${f(vend)}.`};
+      if(p.rindeElab){const est=base+carne*p.rindeElab-vend;if(Math.abs(cont-est)>Math.max(1.5,Math.abs(est)*0.25))return {motivo:`Debería haber ≈ ${f(Math.max(0,est))} y pesaste ${f(cont)}.`}}}
+    else if(cont>base-vend+1)return {motivo:`Hay ${f(cont-(base-vend))} más de lo que debería, y no se cargó carne para elaborar desde el último recuento. Revisá si falta cargar la carne usada.`};
+    return null}
+  const r=recRevisar(p,cont);if(r)return {motivo:`Falta ${f(r.d)} y desde el último recuento se vendieron ${f(r.v)}.`};
+  if(p.contado){const esp=+p.stock||0,sob=cont-esp;if(sob>Math.max(3,Math.abs(esp)*0.5)&&cont>=10*Math.max(1,esp))return {motivo:`Pesaste ${f(cont)} y el sistema esperaba ${f(esp)}. ¿Puede ser un error de tipeo (la coma)?`}}
+  return null}
 function recRevisar(p,cont){const d=r3((+p.stock||0)-cont);if(!p.contado||esIns(p)||d<0.5)return null;const v=recVendido(p);return d>Math.max(0.5,v*0.25)?{d,v}:null}
 function recCalc(){const out={n:0,falt:0,faltC:0,faltV:0,sob:0,sobC:0,uso:0,usoC:0,nIns:0,ini:0};const v=ui.rec||{};
   Object.entries(v).forEach(([pid,val])=>{if(val===''||val==null)return;const p=prod(pid);if(!p)return;const d=r3((+p.stock||0)-recNum(val));out.n++;if(!p.contado){out.ini++;return}
@@ -1897,6 +1908,7 @@ const ACT={
   saveelab:()=>{const dest=$('#e-dest').value,fecha=$('#e-fecha').value||ymd(),dp=prod(dest);if(!dp){toast('Elegí para qué producto es.');return}
     const cortes=M.rows.filter(r=>r.pid&&num(r.kg)>0).map(r=>{const p=prod(r.pid),kg=r3(num(r.kg)),o=elabOrigen(r.pid,kg);return Object.assign({pid:r.pid,nombre:p.nombre,kg,costo:o.costo},o.partes?{partes:o.partes}:{})});
     if(!cortes.length){toast('Cargá al menos un corte con sus kilos.');return}
+    {const big=cortes.filter(c=>c.kg>40),firma=cortes.map(c=>c.pid+':'+c.kg).join(',');if(big.length&&M.conf!==firma){M.conf=firma;toast('¿Seguro? '+big.map(c=>fkg(c.kg)+' de '+c.nombre).join(' y ')+' es mucho para una carga. Si está bien, tocá Guardar de nuevo.',7000);return}}
     const kg=r3(cortes.reduce((s,c)=>s+c.kg,0)),costoCarne=Math.round(cortes.reduce((s,c)=>s+c.kg*c.costo,0));
     const oldKg=M.editId&&S.elaboraciones[M.editId]&&S.elaboraciones[M.editId].fecha>=masDias(ymd(),-29)?+S.elaboraciones[M.editId].kg||0:0;
     if(M.editId){const old=S.elaboraciones[M.editId];if(old)aplicarElab(old,1)}
@@ -1969,8 +1981,8 @@ const ACT={
     const d={nombre:n,cat:'Insumos',unidad:uni,ulbl:uni==='u'?$('#i-ulbl').value.trim():'',compraNom:cx>1?(cn||'bulto'):'',compraX:cx>1?cx:0,uso:$('#i-uso').value,costo:num($('#i-costo').value)};
     if(id)save('productos',id,d);else save('productos',uid(),{...d,precio:0,stock:r3(num($('#i-stock').value)),minimo:0,activo:true,alta:ymd()});closeModal();toast(id?'Insumo guardado.':'Insumo agregado.')},
   recguardar:el=>{const c=recCalc();if(!c.n){toast('Cargá lo que pesaste en al menos un producto.');return}
-    if(!(el&&el.dataset&&el.dataset.v==='ok')){const rv=Object.entries(ui.rec||{}).filter(([,v])=>v!==''&&v!=null).map(([pid,v])=>{const p=prod(pid);const r=p&&recRevisar(p,recNum(v));return r?{p,...r}:null}).filter(Boolean);
-      if(rv.length){openModal(`<h2>Revisá estos cortes</h2><p class="muted" style="margin-top:-6px">Falta bastante más de lo normal comparado con lo que se vendió desde el último recuento. Puede ser un error al pesar o al tipear.</p><div class="tw"><table><thead><tr><th>Corte</th><th class="n">Falta</th><th class="n">Se vendió</th></tr></thead><tbody>${rv.map(x=>`<tr><td>${esc(x.p.nombre)}</td><td class="n neg-v">${qty(x.d,x.p.unidad)}</td><td class="n">${qty(x.v,x.p.unidad)}</td></tr>`).join('')}</tbody></table></div><div class="md-foot"><button class="btn" data-a="close">Volver a pesar</button><button class="btn pri" data-a="recguardar" data-v="ok">Está bien, guardar</button></div>`);return}}
+    if(!(el&&el.dataset&&el.dataset.v==='ok')){const rv=Object.entries(ui.rec||{}).filter(([,v])=>v!==''&&v!=null).map(([pid,v])=>{const p=prod(pid),c=recNum(v);const r=p&&recAlerta(p,c);return r?{p,c,...r}:null}).filter(Boolean);
+      if(rv.length){openModal(`<h2>Revisá estos datos</h2><p class="muted" style="margin-top:-6px">Estos números no cierran con lo que se vendió y se cargó desde el último recuento. Puede ser un error al pesar, al tipear o una carga que falta.</p><div class="tw"><table><thead><tr><th>Producto</th><th class="n">Pesaste</th><th>Qué no cierra</th></tr></thead><tbody>${rv.map(x=>`<tr><td><b>${esc(x.p.nombre)}</b></td><td class="n">${qty(x.c,x.p.unidad)}</td><td class="small">${x.motivo}</td></tr>`).join('')}</tbody></table></div><div class="md-foot"><button class="btn" data-a="close">Volver a pesar</button><button class="btn pri" data-a="recguardar" data-v="ok">Está bien, guardar</button></div>`);return}}
     closeModal();
     confirmModal('Guardar recuento',`Se corrige el stock de ${c.n} productos al valor contado. Faltante: ${fkg(r3(c.falt))} (${money(c.faltC)} al costo). Sobrante: ${fkg(r3(c.sob))}. Queda registrado como merma.${c.ini?` ${c.ini} productos se cuentan por primera vez: quedan como stock inicial, sin merma.`:''}${c.nIns?` Insumos usados en elaboración: ${money(c.usoC)} (no cuenta como merma).`:''}`,'Guardar',()=>{
       const m=ym(),rid=uid(),hoy=ymd(),items={},cons={};

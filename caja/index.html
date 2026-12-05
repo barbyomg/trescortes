@@ -932,6 +932,7 @@ const ACT={
   msave:async()=>{const d=cat.productos[ui.mDest];if(!d){toast('Elegí para qué producto es.');return}
     const cs=ui.mRows.filter(r=>r.pid&&num(r.kg)>0).map(r=>({pid:r.pid,nombre:(cat.productos[r.pid]||{}).nombre||'',kg:r3(num(r.kg))}));
     if(!cs.length){toast('Elegí el corte y cargá los kilos.');return}if(ui.mRows.some(r=>r.pid&&!(num(r.kg)>0))||ui.mRows.some(r=>!r.pid&&num(r.kg)>0)){toast('Revisá: hay un corte sin kilos o kilos sin corte.');return}
+    {const big=cs.filter(c=>c.kg>40),firma=cs.map(c=>c.pid+':'+c.kg).join(',');if(big.length&&ui.mConf!==firma){ui.mConf=firma;toast('¿Seguro? '+big.map(c=>qty(c.kg,'kg')+' de '+c.nombre).join(' y ')+' es mucho para una carga. Si está bien, tocá Guardar de nuevo.',7000);return}ui.mConf=null}
     if(ui.mEdit){const e=elabs[ui.mEdit];if(!e){ui.mEdit=null;renderBody();return}const kg=r3(cs.reduce((s,c)=>s+c.kg,0));
       if(e.sync==='ok'){if(!serverOn()||!navigator.onLine){toast('Para corregir algo ya enviado hace falta conexión.');return}
         try{const r=await api.rpc('editar_elaboracion_caja',{p_id:e.id,p_cortes:cs.map(c=>({pid:c.pid,kg:c.kg}))});e.cortes=(r&&r.cortes)||cs;e.kg=(r&&r.kg)||kg}catch(err){toast(err.message||'No se pudo corregir.',6000);return}}

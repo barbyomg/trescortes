@@ -1,5 +1,5 @@
 <!doctype html>
-<!--caja-apk:20261205-1127-->
+<!--caja-apk:20261205-1226-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -1448,6 +1448,14 @@ const ACT = {
     if (ui.mRows.some((r) => r.pid && !(num(r.kg) > 0)) || ui.mRows.some((r) => !r.pid && num(r.kg) > 0)) {
       toast("Revis\xE1: hay un corte sin kilos o kilos sin corte.");
       return;
+    }
+    {
+      const big = cs.filter((c) => c.kg > 40), firma = cs.map((c) => c.pid + ":" + c.kg).join(",");
+      if (big.length && ui.mConf !== firma) {
+        ui.mConf = firma, toast("\xBFSeguro? " + big.map((c) => qty(c.kg, "kg") + " de " + c.nombre).join(" y ") + " es mucho para una carga. Si est\xE1 bien, toc\xE1 Guardar de nuevo.", 7e3);
+        return;
+      }
+      ui.mConf = null;
     }
     if (ui.mEdit) {
       const e2 = elabs[ui.mEdit];
