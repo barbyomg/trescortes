@@ -1,5 +1,5 @@
 <!doctype html>
-<!--caja-apk:20261204-1848-->
+<!--caja-apk:20261205-1127-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -764,10 +764,12 @@ function milasHtml() {
   const ps = prodList(), dests = ps.filter(esMila), cortes = ps.filter((p) => ["Vacuno", "Cerdo", "Pollo"].indexOf(p.cat) >= 0 && !esMila(p));
   ui.mRows || (ui.mRows = [{ pid: "", kg: "" }]), (!ui.mDest || !cat.productos[ui.mDest]) && (ui.mDest = dests.length ? dests[0].id : "");
   const hoy = ymd(), lst = Object.keys(elabs).map((id) => elabs[id]).filter((e) => ymd(new Date(e.ts)) === hoy).sort((a, b) => b.ts - a.ts), st = (e) => e.sync === "ok" ? "" : e.sync === "err" ? '<span class="neg">No se pudo enviar</span>' : '<span class="muted">Sin enviar</span>';
-  return dests.length ? '<div class="box"><div class="lbl" style="margin-top:0">Carne usada para</div><div class="chips">' + dests.map((p) => '<button class="chip' + (ui.mDest === p.id ? " on" : "") + '" data-a="mdest" data-v="' + p.id + '">' + esc(p.nombre) + "</button>").join("") + "</div>" + ui.mRows.map((r, k) => '<div style="display:flex;gap:8px;align-items:flex-end;margin-top:8px"><label class="f" style="flex:2;margin:0"><span>' + (k ? "" : "Corte") + '</span><select class="mcorte" data-k="' + k + '"><option value="">Eleg\xED el corte</option>' + ["Vacuno", "Cerdo", "Pollo"].map((c) => {
+  if (!dests.length) return '<div class="box"><p>No hay productos elaborados cargados. Pedile al due\xF1o que cree las milanesas o las hamburguesas en el panel.</p></div>';
+  const ed = ui.mEdit && elabs[ui.mEdit];
+  return ui.mEdit && !ed && (ui.mEdit = null), '<div class="box"' + (ed ? ' style="border:2px solid var(--acc)"' : "") + ">" + (ed ? '<div class="kv" style="margin-bottom:8px"><span><b>Corrigiendo lo cargado a las ' + hhmm(ed.ts) + '</b></span><button class="btn ghost sm" data-a="mcancel">Cancelar</button></div>' : "") + '<div class="lbl" style="margin-top:0">Carne usada para</div><div class="chips">' + (ed ? dests.filter((p) => p.id === ed.destino) : dests).map((p) => '<button class="chip' + (ui.mDest === p.id ? " on" : "") + '" data-a="mdest" data-v="' + p.id + '">' + esc(p.nombre) + "</button>").join("") + "</div>" + ui.mRows.map((r, k) => '<div style="display:flex;gap:8px;align-items:flex-end;margin-top:8px"><label class="f" style="flex:2;margin:0"><span>' + (k ? "" : "Corte") + '</span><select class="mcorte" data-k="' + k + '"><option value="">Eleg\xED el corte</option>' + ["Vacuno", "Cerdo", "Pollo"].map((c) => {
     const g = cortes.filter((p) => p.cat === c);
     return g.length ? '<optgroup label="' + c + '">' + g.map((p) => '<option value="' + p.id + '"' + (r.pid === p.id ? " selected" : "") + ">" + esc(p.nombre) + "</option>").join("") + "</optgroup>" : "";
-  }).join("") + '</select></label><label class="f" style="flex:1;margin:0"><span>' + (k ? "" : "Kilos") + '</span><input class="mkg" data-k="' + k + '" type="number" inputmode="decimal" step="0.001" min="0" placeholder="0" value="' + esc(r.kg) + '"></label>' + (ui.mRows.length > 1 ? '<button class="btn ghost sm" data-a="mrm" data-k="' + k + '" aria-label="Quitar">\xD7</button>' : "") + "</div>").join("") + '<button class="chip" data-a="madd" style="margin-top:10px">+ Otro corte</button><div class="kv" style="margin-top:10px"><span>Total</span><b class="num" id="mtot">' + qty(r3(ui.mRows.reduce((s, r) => s + num(r.kg), 0)), "kg") + '</b></div><button class="btn pri big" style="margin-top:12px" data-a="msave">Guardar carne usada</button></div><div class="lbl">Cargado hoy</div>' + (lst.length ? '<div class="box">' + lst.map((e) => '<div class="kv"><span>' + hhmm(e.ts) + " \xB7 " + esc((cat.productos[e.destino] || {}).nombre || "") + '<br><small class="muted">' + e.cortes.map((c) => esc(c.nombre) + " " + qty(c.kg, "kg")).join(" \xB7 ") + " " + st(e) + (e.err ? " " + esc(e.err) : "") + '</small></span><b class="num">' + qty(e.kg, "kg") + "</b></div>").join("") + "</div>" : '<div class="empty">Todav\xEDa no se carg\xF3 carne para elaborados hoy.</div>') : '<div class="box"><p>No hay productos elaborados cargados. Pedile al due\xF1o que cree las milanesas o las hamburguesas en el panel.</p></div>';
+  }).join("") + '</select></label><label class="f" style="flex:1;margin:0"><span>' + (k ? "" : "Kilos") + '</span><input class="mkg" data-k="' + k + '" type="number" inputmode="decimal" step="0.001" min="0" placeholder="0" value="' + esc(r.kg) + '"></label>' + (ui.mRows.length > 1 ? '<button class="btn ghost sm" data-a="mrm" data-k="' + k + '" aria-label="Quitar">\xD7</button>' : "") + "</div>").join("") + '<button class="chip" data-a="madd" style="margin-top:10px">+ Otro corte</button><div class="kv" style="margin-top:10px"><span>Total</span><b class="num" id="mtot">' + qty(r3(ui.mRows.reduce((s, r) => s + num(r.kg), 0)), "kg") + '</b></div><button class="btn pri big" style="margin-top:12px" data-a="msave">' + (ed ? "Guardar cambios" : "Guardar carne usada") + '</button></div><div class="lbl">Cargado hoy</div>' + (lst.length ? '<div class="box">' + lst.map((e) => '<div class="kv"><span>' + hhmm(e.ts) + " \xB7 " + esc((cat.productos[e.destino] || {}).nombre || "") + '<br><small class="muted">' + e.cortes.map((c) => esc(c.nombre) + " " + qty(c.kg, "kg")).join(" \xB7 ") + " " + st(e) + (e.err ? " " + esc(e.err) : "") + '</small></span><span style="text-align:right"><b class="num">' + qty(e.kg, "kg") + '</b><br><button class="btn ghost sm" data-a="medit" data-id="' + e.id + '">Editar</button></span></div>').join("") + "</div>" : '<div class="empty">Todav\xEDa no se carg\xF3 carne para elaborados hoy.</div>');
 }
 function mixSum() {
   return (ui.mix || []).reduce((s, x) => s + num(x.monto), 0);
@@ -1425,7 +1427,14 @@ const ACT = {
   mrm: (el) => {
     ui.mRows.splice(+el.dataset.k, 1), renderBody();
   },
-  msave: () => {
+  medit: (el) => {
+    const e = elabs[el.dataset.id];
+    e && (ui.mEdit = e.id, ui.mDest = e.destino, ui.mRows = e.cortes.map((c) => ({ pid: c.pid, kg: String(c.kg) })), renderBody(), window.scrollTo(0, 0));
+  },
+  mcancel: () => {
+    ui.mEdit = null, ui.mRows = [{ pid: "", kg: "" }], renderBody();
+  },
+  msave: async () => {
     const d = cat.productos[ui.mDest];
     if (!d) {
       toast("Eleg\xED para qu\xE9 producto es.");
@@ -1438,6 +1447,30 @@ const ACT = {
     }
     if (ui.mRows.some((r) => r.pid && !(num(r.kg) > 0)) || ui.mRows.some((r) => !r.pid && num(r.kg) > 0)) {
       toast("Revis\xE1: hay un corte sin kilos o kilos sin corte.");
+      return;
+    }
+    if (ui.mEdit) {
+      const e2 = elabs[ui.mEdit];
+      if (!e2) {
+        ui.mEdit = null, renderBody();
+        return;
+      }
+      const kg = r3(cs.reduce((s, c) => s + c.kg, 0));
+      if (e2.sync === "ok") {
+        if (!serverOn() || !navigator.onLine) {
+          toast("Para corregir algo ya enviado hace falta conexi\xF3n.");
+          return;
+        }
+        try {
+          const r = await api.rpc("editar_elaboracion_caja", { p_id: e2.id, p_cortes: cs.map((c) => ({ pid: c.pid, kg: c.kg })) });
+          e2.cortes = r && r.cortes || cs, e2.kg = r && r.kg || kg;
+        } catch (err) {
+          toast(err.message || "No se pudo corregir.", 6e3);
+          return;
+        }
+      } else
+        e2.cortes = cs, e2.kg = kg;
+      saveElabs(), ui.mEdit = null, ui.mRows = [{ pid: "", kg: "" }], toast("Corregido: " + qty(e2.kg, "kg") + " para " + d.nombre + "."), renderBody(), e2.sync !== "ok" && sync();
       return;
     }
     const e = { id: "e" + caja.num + "-" + uid(), ts: Date.now(), destino: ui.mDest, cortes: cs, kg: r3(cs.reduce((s, c) => s + c.kg, 0)), sync: serverOn() ? "pend" : "local" };

@@ -549,11 +549,12 @@ function milasHtml(){const ps=prodList(),dests=ps.filter(esMila),cortes=ps.filte
   const hoy=ymd(),lst=Object.keys(elabs).map(id=>elabs[id]).filter(e=>ymd(new Date(e.ts))===hoy).sort((a,b)=>b.ts-a.ts);
   const st=e=>e.sync==='ok'?'':e.sync==='err'?'<span class="neg">No se pudo enviar</span>':'<span class="muted">Sin enviar</span>';
   if(!dests.length)return '<div class="box"><p>No hay productos elaborados cargados. Pedile al dueño que cree las milanesas o las hamburguesas en el panel.</p></div>';
-  return '<div class="box"><div class="lbl" style="margin-top:0">Carne usada para</div><div class="chips">'+dests.map(p=>'<button class="chip'+(ui.mDest===p.id?' on':'')+'" data-a="mdest" data-v="'+p.id+'">'+esc(p.nombre)+'</button>').join('')+'</div>'+
+  const ed=ui.mEdit&&elabs[ui.mEdit];if(ui.mEdit&&!ed)ui.mEdit=null;
+  return '<div class="box"'+(ed?' style="border:2px solid var(--acc)"':'')+'>'+(ed?'<div class="kv" style="margin-bottom:8px"><span><b>Corrigiendo lo cargado a las '+hhmm(ed.ts)+'</b></span><button class="btn ghost sm" data-a="mcancel">Cancelar</button></div>':'')+'<div class="lbl" style="margin-top:0">Carne usada para</div><div class="chips">'+(ed?dests.filter(p=>p.id===ed.destino):dests).map(p=>'<button class="chip'+(ui.mDest===p.id?' on':'')+'" data-a="mdest" data-v="'+p.id+'">'+esc(p.nombre)+'</button>').join('')+'</div>'+
     ui.mRows.map((r,k)=>'<div style="display:flex;gap:8px;align-items:flex-end;margin-top:8px"><label class="f" style="flex:2;margin:0"><span>'+(k?'':'Corte')+'</span><select class="mcorte" data-k="'+k+'"><option value="">Elegí el corte</option>'+['Vacuno','Cerdo','Pollo'].map(c=>{const g=cortes.filter(p=>p.cat===c);return g.length?'<optgroup label="'+c+'">'+g.map(p=>'<option value="'+p.id+'"'+(r.pid===p.id?' selected':'')+'>'+esc(p.nombre)+'</option>').join('')+'</optgroup>':''}).join('')+'</select></label><label class="f" style="flex:1;margin:0"><span>'+(k?'':'Kilos')+'</span><input class="mkg" data-k="'+k+'" type="number" inputmode="decimal" step="0.001" min="0" placeholder="0" value="'+esc(r.kg)+'"></label>'+(ui.mRows.length>1?'<button class="btn ghost sm" data-a="mrm" data-k="'+k+'" aria-label="Quitar">×</button>':'')+'</div>').join('')+
     '<button class="chip" data-a="madd" style="margin-top:10px">+ Otro corte</button><div class="kv" style="margin-top:10px"><span>Total</span><b class="num" id="mtot">'+qty(r3(ui.mRows.reduce((s,r)=>s+num(r.kg),0)),'kg')+'</b></div>'+
-    '<button class="btn pri big" style="margin-top:12px" data-a="msave">Guardar carne usada</button></div>'+
-    '<div class="lbl">Cargado hoy</div>'+(lst.length?'<div class="box">'+lst.map(e=>'<div class="kv"><span>'+hhmm(e.ts)+' · '+esc((cat.productos[e.destino]||{}).nombre||'')+'<br><small class="muted">'+e.cortes.map(c=>esc(c.nombre)+' '+qty(c.kg,'kg')).join(' · ')+' '+st(e)+(e.err?' '+esc(e.err):'')+'</small></span><b class="num">'+qty(e.kg,'kg')+'</b></div>').join('')+'</div>':'<div class="empty">Todavía no se cargó carne para elaborados hoy.</div>')}
+    '<button class="btn pri big" style="margin-top:12px" data-a="msave">'+(ed?'Guardar cambios':'Guardar carne usada')+'</button></div>'+
+    '<div class="lbl">Cargado hoy</div>'+(lst.length?'<div class="box">'+lst.map(e=>'<div class="kv"><span>'+hhmm(e.ts)+' · '+esc((cat.productos[e.destino]||{}).nombre||'')+'<br><small class="muted">'+e.cortes.map(c=>esc(c.nombre)+' '+qty(c.kg,'kg')).join(' · ')+' '+st(e)+(e.err?' '+esc(e.err):'')+'</small></span><span style="text-align:right"><b class="num">'+qty(e.kg,'kg')+'</b><br><button class="btn ghost sm" data-a="medit" data-id="'+e.id+'">Editar</button></span></div>').join('')+'</div>':'<div class="empty">Todavía no se cargó carne para elaborados hoy.</div>')}
 function mixSum(){return (ui.mix||[]).reduce((s,x)=>s+num(x.monto),0)}
 function mixTxt(t){const d=Math.round(mixSum()-t);if(d<0)return '<span class="neg">Faltan '+money(-d)+'</span>';if(d===0)return '<span class="pos">Completo</span>';
   const ef=(ui.mix||[]).find(x=>x.medio==='efectivo');return ef&&num(ef.monto)>=d?'Vuelto <b>'+money(d)+'</b> del efectivo':'<span class="neg">Sobran '+money(d)+'</span>'}
@@ -926,9 +927,16 @@ const ACT={
   mdest:el=>{ui.mDest=el.dataset.v;document.querySelectorAll('[data-a=mdest]').forEach(b=>b.classList.toggle('on',b===el))},
   madd:()=>{ui.mRows.push({pid:'',kg:''});renderBody()},
   mrm:el=>{ui.mRows.splice(+el.dataset.k,1);renderBody()},
-  msave:()=>{const d=cat.productos[ui.mDest];if(!d){toast('Elegí para qué producto es.');return}
+  medit:el=>{const e=elabs[el.dataset.id];if(!e)return;ui.mEdit=e.id;ui.mDest=e.destino;ui.mRows=e.cortes.map(c=>({pid:c.pid,kg:String(c.kg)}));renderBody();window.scrollTo(0,0)},
+  mcancel:()=>{ui.mEdit=null;ui.mRows=[{pid:'',kg:''}];renderBody()},
+  msave:async()=>{const d=cat.productos[ui.mDest];if(!d){toast('Elegí para qué producto es.');return}
     const cs=ui.mRows.filter(r=>r.pid&&num(r.kg)>0).map(r=>({pid:r.pid,nombre:(cat.productos[r.pid]||{}).nombre||'',kg:r3(num(r.kg))}));
     if(!cs.length){toast('Elegí el corte y cargá los kilos.');return}if(ui.mRows.some(r=>r.pid&&!(num(r.kg)>0))||ui.mRows.some(r=>!r.pid&&num(r.kg)>0)){toast('Revisá: hay un corte sin kilos o kilos sin corte.');return}
+    if(ui.mEdit){const e=elabs[ui.mEdit];if(!e){ui.mEdit=null;renderBody();return}const kg=r3(cs.reduce((s,c)=>s+c.kg,0));
+      if(e.sync==='ok'){if(!serverOn()||!navigator.onLine){toast('Para corregir algo ya enviado hace falta conexión.');return}
+        try{const r=await api.rpc('editar_elaboracion_caja',{p_id:e.id,p_cortes:cs.map(c=>({pid:c.pid,kg:c.kg}))});e.cortes=(r&&r.cortes)||cs;e.kg=(r&&r.kg)||kg}catch(err){toast(err.message||'No se pudo corregir.',6000);return}}
+      else{e.cortes=cs;e.kg=kg}
+      saveElabs();ui.mEdit=null;ui.mRows=[{pid:'',kg:''}];toast('Corregido: '+qty(e.kg,'kg')+' para '+d.nombre+'.');renderBody();if(e.sync!=='ok')sync();return}
     const e={id:'e'+caja.num+'-'+uid(),ts:Date.now(),destino:ui.mDest,cortes:cs,kg:r3(cs.reduce((s,c)=>s+c.kg,0)),sync:serverOn()?'pend':'local'};
     elabs[e.id]=e;saveElabs();ui.mRows=[{pid:'',kg:''}];toast('Guardado: '+qty(e.kg,'kg')+' para '+d.nombre+'.');renderBody();sync()},
   gtipo:el=>{const mv=($('#g-monto')||{}).value;if(ui.gTipo!==el.dataset.v){ui.gEmp='';ui.gFijo='';ui.gConc='';ui.gFact=null;ui.gIns='';ui.gCant='';ui.gRows=null}ui.gTipo=el.dataset.v;renderBody();const i=$('#g-monto');if(i&&mv)i.value=mv},
