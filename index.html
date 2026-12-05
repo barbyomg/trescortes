@@ -1876,11 +1876,19 @@ const ACT={
     showReceipt({...t,id,fecha},t.medio==='efectivo'&&paga>total?paga-total:0,true);
   },
   verticket:el=>{const d=S.ventas[el.dataset.f];const t=d&&d.tickets&&d.tickets[el.dataset.id];if(t)showReceipt({...t,id:el.dataset.id,fecha:el.dataset.f},0)},
-  anular:el=>{const f=el.dataset.f,id=el.dataset.id;confirmModal('Anular venta','La venta deja de contar en caja y reportes, y el stock vuelve a sumarse.','Anular venta',()=>{
+  anular:el=>{const f=el.dataset.f,id=el.dataset.id,tk=((S.ventas[f]||{}).tickets||{})[id]||{};
+    if(tk.fiscal&&tk.fiscal.estado==='ok'&&!(tk.nc&&tk.nc.estado==='ok')){M={ncF:f,ncId:id};openModal(`<h2>Anular venta facturada</h2><div class="note">Esta venta tiene <b>Factura ${esc(tk.fiscal.tipo||tk.factura||'')} ${String(tk.fiscal.ptoVta).padStart(4,'0')}-${String(tk.fiscal.numero).padStart(8,'0')}</b>. Al anularla se emite en ARCA una <b>nota de crédito</b> por ${money(tk.total)} que la cancela. La venta deja de contar y el stock vuelve.</div><label class="f"><span>¿Por qué se anula?</span><input id="nc-mot" maxlength="200" placeholder="Ej: se cobró de más"></label><div class="md-foot"><button class="btn" data-a="close">Volver</button><button class="btn danger" data-a="anularnc">Emitir nota de crédito y anular</button></div>`);return}
+    if(tk.fiscal&&tk.fiscal.estado==='pendiente'){toast('La factura de esta venta todavía no se emitió. Esperá a que salga y después anulala.',6000);return}
+    confirmModal('Anular venta','La venta deja de contar en caja y reportes, y el stock vuelve a sumarse.','Anular venta',()=>{
     const t=S.ventas[f].tickets[id];save('ventas',f,{tickets:{[id]:{anulado:true,anuladoTs:Date.now()}}});
     (t.items||[]).forEach(i=>{if(i.partes&&typeof i.partes==='object')Object.entries(i.partes).forEach(([pid,k])=>addStock(pid,+k||0));else addStock(i.pid,i.cant)});
     if(t.cliente&&S.clientes[t.cliente])save('clientes',t.cliente,{movs:{['an'+id]:{ts:Date.now(),fecha:ymd(),tipo:'anulacion',monto:-t.total,desc:'Anulación ticket '+t.n}}});
     toast('Venta anulada.')})},
+  anularnc:async el=>{const mot=($('#nc-mot').value||'').trim();if(!mot){toast('Escribí por qué se anula.');return}if(mode!=='sb'||!sb){toast('Esto funciona con el servidor conectado.');return}
+    el.disabled=true;el.textContent='Emitiendo nota de crédito…';
+    try{const {data,error}=await sb.functions.invoke('facturar',{body:{modo:'nc',fecha:M.ncF,id:M.ncId,motivo:mot}});let err=data&&data.error;if(error){err=error.message;try{const j=await error.context.json();err=j.error||err}catch(e){}}if(err)throw new Error(err);
+      closeModal();toast('Venta anulada. Nota de crédito '+String(data.nc.ptoVta).padStart(4,'0')+'-'+String(data.nc.numero).padStart(8,'0')+', CAE '+data.nc.cae+'.',7000)}
+    catch(e){el.disabled=false;el.textContent='Emitir nota de crédito y anular';toast(e.message,8000)}},
   print:()=>{if(POS){if(M.printJob)posPrint(M.printJob);else POS.printPage(document.title);return}
     const d=$('#rdet');if(d)d.open=true;try{window.print()}catch(e){toast('La impresión no está disponible en esta vista.')}},
   nuevocli:()=>{M={};openModal(`<h2>Nuevo cliente</h2><label class="f"><span>Nombre</span><input id="n-nom" autofocus></label><div class="g2"><label class="f"><span>Teléfono</span><input id="n-tel" inputmode="tel"></label><label class="f"><span>Límite de crédito (opcional)</span><input id="n-lim" type="number" min="0" step="1000"></label></div><div class="md-foot"><button class="btn" data-a="close">Cancelar</button><button class="btn pri" data-a="savecli">Guardar cliente</button></div>`)},

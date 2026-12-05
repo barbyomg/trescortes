@@ -651,6 +651,8 @@ function ventaModal(id){
     '<ul class="tk">'+v.items.map(i=>'<li><div class="t"><b>'+esc(i.nombre)+'</b><span class="num">'+qty(i.cant,i.unidad)+' × '+money(i.precio)+'</span></div><span class="s num">'+money(i.sub)+'</span></li>').join('')+'</ul>'+
     '<div class="total"><span class="muted">Total</span><b class="num">'+money(v.total)+'</b></div>';
   if(v.fiscal.estado==='ok')h+='<div class="box small"><div class="kv"><span>Comprobante</span><b>Factura '+v.factura+' '+pad(v.fiscal.ptoVta,4)+'-'+pad(v.fiscal.numero,8)+'</b></div><div class="kv"><span>CAE</span><b>'+esc(v.fiscal.cae)+'</b></div><div class="kv"><span>Vencimiento CAE</span><b>'+esc(v.fiscal.caeVto||'')+'</b></div></div>';
+  if(v.nc&&v.nc.estado==='ok')h+='<div class="box small"><div class="kv"><span>Nota de crédito</span><b>'+esc(v.nc.tipo)+' '+pad(v.nc.ptoVta,4)+'-'+pad(v.nc.numero,8)+'</b></div><div class="kv"><span>CAE</span><b>'+esc(v.nc.cae)+'</b></div>'+(POS?'<button class="btn sm" style="margin-top:6px" data-a="impnc" data-id="'+v.id+'">Reimprimir nota de crédito</button>':'')+'</div>';
+  if(v.anulada&&v.motivoAnulacion)h+='<p class="small muted">Anulada: '+esc(v.motivoAnulacion)+'</p>';
   if(v.fiscal.err&&v.fiscal.estado!=='ok')h+='<div class="note">'+esc(v.fiscal.err)+'</div>';
   if(v.sync==='err')h+='<div class="note">'+esc(v.err||'El servidor rechazó la venta.')+'</div>';
   const canFactLater=serverOn()&&v.factura==='no'&&!v.anulada;
@@ -831,6 +833,18 @@ function ticketJob(v){
   }else{j.hr();j.text(v.factura!=='no'?'Factura pendiente de emisión. Este ticket no es válido como factura.':'Comprobante interno, no válido como factura.',{a:'c'})}
   j.text('Gracias por su compra',{a:'c'});j.feed(3);
   return {lines:j.L,title:'Ticket '+v.n}}
+function ncJob(v){const c=cfg(),j=jb(),n=v.nc,cod={A:'003',B:'008',C:'013'};
+  const lg=j.logo();j.text(c.razon||c.nombre,{a:'c',b:1});if(!lg&&c.razon&&c.razon!==c.nombre)j.text(c.nombre,{a:'c'});
+  if(c.cuit)j.text('CUIT '+c.cuit,{a:'c'});if(c.direccion)j.text(c.direccion,{a:'c'});
+  j.text(c.condicion==='RI'?'IVA Responsable Inscripto':'Responsable Monotributo',{a:'c'});
+  j.hr();j.text('NOTA DE CREDITO '+n.tipo,{a:'c',b:1,s:2});j.text('Cód. '+(cod[n.tipo]||'')+'  ORIGINAL',{a:'c'});
+  j.lr('P.V. '+pad(n.ptoVta,4)+' Nro '+pad(n.numero,8),fdc(n.fecha||ymd()));
+  j.text('Anula Factura '+n.tipo+' '+pad(n.asociada.ptoVta,4)+'-'+pad(n.asociada.numero,8));
+  if(v.doc)j.text((v.doc.nombre?v.doc.nombre+', ':'')+v.doc.tipo+' '+v.doc.nro);else if(n.tipo!=='A')j.text('A consumidor final');
+  j.hr();v.items.forEach(i=>{j.text(i.nombre,{b:1});j.lr('  '+qty(i.cant,i.unidad)+' x '+money(i.precio),money(i.sub))});
+  j.hr();j.lr('TOTAL',money(n.total||v.total),{b:1,s:2});
+  j.hr();j.lr('CAE',String(n.cae));j.lr('Vto. CAE',String(n.caeVto||''));if(n.qr)j.qr(n.qr);j.text('Comprobante autorizado por ARCA',{a:'c'});j.feed(3);
+  return {lines:j.L,title:'Nota de crédito '+n.numero}}
 function cierreJob(c){const j=jb();j.text('Cierre de turno',{a:'c',b:1,s:2});j.text(c.nombre,{a:'c'});j.hr();
   j.lr('Desde',fdc(ymd(new Date(c.desde)))+' '+hhmm(c.desde));j.lr('Hasta',fdc(ymd(new Date(c.hasta)))+' '+hhmm(c.hasta));j.lr('Tickets',c.porCaja||c.desdeN==null?String(c.n):c.n+' ('+c.desdeN+' al '+c.hastaN+')');j.hr();
   Object.keys(MEDIOS).forEach(k=>{if(c.pm[k])j.lr(MEDIOS[k],money(c.pm[k]))});j.hr();
@@ -928,15 +942,21 @@ const ACT={
   madd:()=>{ui.mRows.push({pid:'',kg:''});renderBody()},
   mrm:el=>{ui.mRows.splice(+el.dataset.k,1);renderBody()},
   anular:el=>{const v=ventas[el.dataset.id];if(!v)return;
-    if(v.fiscal&&(v.fiscal.estado==='ok'||v.fiscal.estado==='pendiente')){toast('Esta venta tiene factura: para anularla hay que hacer una nota de crédito. Avisale al dueño.',7000);return}
+    if(v.fiscal&&v.fiscal.estado==='pendiente'){toast('La factura de esta venta todavía no se emitió. Esperá a que salga y después anulala.',7000);return}
     if(v.sync!=='ok'){toast('Esta venta todavía no se envió. Esperá a que se envíe y probá de nuevo.',6000);return}
     if(v.ts<=turnoDesde()){toast('Ese turno ya se cerró. La puede anular el dueño desde el panel.',6000);return}
     M={anularId:v.id};openModal('<div class="mh"><div><h2>Anular ticket '+v.n+'</h2><span class="muted small">'+money(v.total)+', '+medioTxt(v)+'</span></div><button class="x" data-a="close" aria-label="Cerrar">×</button></div>'+
+      (v.fiscal&&v.fiscal.estado==='ok'?'<div class="note">Esta venta tiene <b>Factura '+esc(v.factura)+' '+pad(v.fiscal.ptoVta,4)+'-'+pad(v.fiscal.numero,8)+'</b>. Al anularla se emite en ARCA una <b>nota de crédito '+esc(v.factura)+'</b> por '+money(v.total)+' que la cancela, y se imprime.</div>':'')+
       '<p class="small">La venta deja de contar en la caja y en los reportes, y la mercadería vuelve al stock. Si se cobró, devolvé la plata al cliente.</p>'+
       '<label class="f"><span>¿Por qué se anula?</span><input id="an-mot" maxlength="200" placeholder="Ej: cargué mal el peso"></label>'+
       '<div class="foot"><button class="btn" data-a="close">Volver</button><button class="btn pri" data-a="anularok">Anular venta</button></div>');setTimeout(()=>{const i=$('#an-mot');if(i)i.focus()},50)},
+  impnc:el=>{const v=ventas[el.dataset.id];if(v&&v.nc&&POS)posPrint(ncJob(v))},
   anularok:async el=>{const v=ventas[M.anularId];if(!v)return;const mot=($('#an-mot').value||'').trim();if(!mot){toast('Escribí por qué se anula.');return}
-    el.disabled=true;try{await api.rpc('anular_venta_caja',{p_fecha:v.fecha,p_id:v.id,p_motivo:mot});v.anulada=true;v.anuladaTs=Date.now();v.motivoAnulacion=mot;saveVentas();closeModal();toast('Ticket '+v.n+' anulado.');renderBody()}
+    el.disabled=true;
+    if(v.fiscal&&v.fiscal.estado==='ok'){el.textContent='Emitiendo nota de crédito…';try{const r=await api.req('/functions/v1/facturar',{method:'POST',body:{modo:'nc',fecha:v.fecha,id:v.id,motivo:mot},timeout:60000});if(!r||!r.ok)throw new Error((r&&r.error)||'ARCA no devolvió el CAE de la nota de crédito.');
+        v.nc=r.nc;v.anulada=true;v.anuladaTs=Date.now();v.motivoAnulacion=mot;saveVentas();closeModal();toast('Ticket '+v.n+' anulado con nota de crédito '+pad(r.nc.ptoVta,4)+'-'+pad(r.nc.numero,8)+'.',6000);renderBody();if(POS)posPrint(ncJob(v))}
+      catch(e){el.disabled=false;el.textContent='Anular venta';toast(e.message||'No se pudo emitir la nota de crédito.',8000)}return}
+    try{await api.rpc('anular_venta_caja',{p_fecha:v.fecha,p_id:v.id,p_motivo:mot});v.anulada=true;v.anuladaTs=Date.now();v.motivoAnulacion=mot;saveVentas();closeModal();toast('Ticket '+v.n+' anulado.');renderBody()}
     catch(e){el.disabled=false;toast(e.message||'No se pudo anular.',7000)}},
   medit:el=>{const e=elabs[el.dataset.id];if(!e)return;ui.mEdit=e.id;ui.mDest=e.destino;ui.mRows=e.cortes.map(c=>({pid:c.pid,kg:String(c.kg)}));renderBody();window.scrollTo(0,0)},
   mcancel:()=>{ui.mEdit=null;ui.mRows=[{pid:'',kg:''}];renderBody()},
