@@ -900,6 +900,15 @@ function recAlerta(p,cont){const u=p.unidad||'kg',f=x=>qty(r3(x),u);
   if(p.contado){const esp=+p.stock||0,sob=cont-esp;if(sob>Math.max(3,Math.abs(esp)*0.5)&&cont>=10*Math.max(1,esp))return {motivo:`Pesaste ${f(cont)} y el sistema esperaba ${f(esp)}. ¿Puede ser un error de tipeo (la coma)?`}}
   return null}
 function recRevisar(p,cont){const d=r3((+p.stock||0)-cont);if(!p.contado||esIns(p)||d<0.5)return null;const v=recVendido(p);return d>Math.max(0.5,v*0.25)?{d,v}:null}
+/* Preparados de un corte (Bife de chorizo desde Bife angosto): con el recuento se mide cuánta carne del origen se usó de verdad
+   = lo que la caja descontó al vender + lo que faltó del origen en el recuento. De ahí sale el rinde que usa cada venta siguiente. */
+function prepUso(o,cont){if(!o||!o.contado)return null;const hs=prodList().filter(q=>q.desde===o.id&&q.id!==o.id);if(!hs.length)return null;const ids=new Set(hs.map(h=>h.id));
+  const d0=o.contado,t0=o.contadoTs||0;let pk=0,pc=0;
+  allTickets().forEach(t=>{if(t.anulado)return;const f=t.fecha,ts=+t.ts||0;if(!(f>d0||(f===d0&&ts>=t0)))return;(t.items||[]).forEach(i=>{if(!ids.has(i.pid))return;const h=prod(i.pid),k=+i.cant||0,rc=(+h.desdeRinde>0&&h.desdeRinde<=1)?+h.desdeRinde:1;
+    pk+=k;pc+=i.partes&&i.partes[o.id]!=null?+i.partes[o.id]||0:k/rc})});
+  if(pk<2)return null;const falt=Math.max(0,r3((+o.stock||0)-cont)),usada=r3(pc+falt),rinde=usada>0?pk/usada:NaN;
+  return {hs,pk:r3(pk),usada,rinde,ok:rinde>=0.4&&rinde<=1}}
+function rindeNuevo(h,med){const n=Math.min(3,+h.desdeRindeN||0),old=(+h.desdeRinde>0&&h.desdeRinde<=1)?+h.desdeRinde:null;return Math.round((n&&old?(old*n+med)/(n+1):med)*1000)/1000}
 function recCalc(){const out={n:0,falt:0,faltC:0,faltV:0,sob:0,sobC:0,uso:0,usoC:0,nIns:0,ini:0};const v=ui.rec||{};
   Object.entries(v).forEach(([pid,val])=>{if(val===''||val==null)return;const p=prod(pid);if(!p)return;const d=r3((+p.stock||0)-recNum(val));out.n++;if(!p.contado){out.ini++;return}
     if(esIns(p)){out.nIns++;if(d>0){out.uso+=d;out.usoC+=d*(+p.costo||0)}return}
@@ -2185,12 +2194,14 @@ const ACT={
       if(rv.length){openModal(`<h2>Revisá estos datos</h2><p class="muted" style="margin-top:-6px">Estos números no cierran con lo que se vendió y se cargó desde el último recuento. Puede ser un error al pesar, al tipear o una carga que falta.</p><div class="tw"><table><thead><tr><th>Producto</th><th class="n">Pesaste</th><th>Qué no cierra</th></tr></thead><tbody>${rv.map(x=>`<tr><td><b>${esc(x.p.nombre)}</b></td><td class="n">${qty(x.c,x.p.unidad)}</td><td class="small">${x.motivo}</td></tr>`).join('')}</tbody></table></div><div class="md-foot"><button class="btn" data-a="close">Volver a pesar</button><button class="btn pri" data-a="recguardar" data-v="ok">Está bien, guardar</button></div>`);return}}
     closeModal();
     confirmModal('Guardar recuento',`Se corrige el stock de ${c.n} productos al valor contado. Faltante: ${fkg(r3(c.falt))} (${money(c.faltC)} al costo). Sobrante: ${fkg(r3(c.sob))}. Queda registrado como merma.${c.ini?` ${c.ini} productos se cuentan por primera vez: quedan como stock inicial, sin merma.`:''}${c.nIns?` Insumos usados en elaboración: ${money(c.usoC)} (no cuenta como merma).`:''}`,'Guardar',()=>{
-      const m=ym(),rid=uid(),hoy=ymd(),items={},cons={};
+      const m=ym(),rid=uid(),hoy=ymd(),items={},cons={};const aprendidos=[];
+      Object.entries(ui.rec||{}).forEach(([pid,val])=>{if(val===''||val==null)return;const o=prod(pid);const u=o&&prepUso(o,recNum(val));if(!u||!u.ok)return;
+        u.hs.forEach(h=>{const r=rindeNuevo(h,u.rinde);save('productos',h.id,{desdeRinde:r,desdeRindeN:(+h.desdeRindeN||0)+1,desdeRindeTs:Date.now()});aprendidos.push(h.nombre+' '+pct(r))})});
       Object.entries(ui.rec||{}).forEach(([pid,val])=>{if(val===''||val==null)return;const p=prod(pid);if(!p)return;const cont=recNum(val),d=r3((+p.stock||0)-cont);
         const extra={};if(esMila(p)){extra.contadoKg=cont;if(p.contado&&p.contadoKg!=null){const carne=carneDesde(p),vend=recVendido(p);if(carne>=1){const rr=(vend+cont-(+p.contadoKg))/carne;if(rr>=0.7&&rr<=2.5)extra.rindeElab=Math.round(rr*1000)/1000}}}
         save('productos',pid,Object.assign({stock:cont,contado:hoy,contadoTs:Date.now()},extra));if(!p.contado)return;if(d&&esIns(p)){cons[uid()]={fecha:hoy,pid,nombre:p.nombre,cant:d,costo:+p.costo||0,recuento:rid};return}if(d)items[uid()]={fecha:hoy,pid,nombre:p.nombre,kg:d,costo:+p.costo||0,motivo:'Recuento',recuento:rid}});
       save('mermas',m,{mes:m,items,consumos:cons,recuentos:{[rid]:{fecha:hoy,ts:Date.now(),n:c.n,ins:c.nIns,uso:r3(c.uso),usoC:Math.round(c.usoC),falt:r3(c.falt),faltC:Math.round(c.faltC),faltV:Math.round(c.faltV),sob:r3(c.sob),sobC:Math.round(c.sobC)}}});
-      ui.rec={};toast('Recuento guardado. Abriendo el reporte de la semana.',3500);setTimeout(()=>ACT.semver(),400)},true)},
+      ui.rec={};toast('Recuento guardado.'+(aprendidos.length?' Rinde actualizado: '+aprendidos.join(', ')+'.':'')+' Abriendo el reporte de la semana.',5000);setTimeout(()=>ACT.semver(),400)},true)},
   mtipo:el=>{M.tipo=el.dataset.v;el.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el));$('#m-lab span').textContent=M.tipo==='merma'?'Cantidad perdida':'Stock real contado'},
   savemerma:()=>{const pid=$('#m-pid').value,p=prod(pid);const v=num($('#m-kg').value);if(!p)return;
     let perd=M.tipo==='merma'?v:r3((+p.stock||0)-v);if(M.tipo==='merma'&&v<=0){toast('Cargá la cantidad perdida.');return}
