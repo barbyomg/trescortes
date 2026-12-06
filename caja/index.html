@@ -454,14 +454,15 @@ function loginHtml(){return '<div class="login-bg"><div class="login"><span clas
 function venderHtml(){
   const all=prodList();
   if(!all.length)return '<div class="empty"><div class="toro">'+TORO+'</div><h2>Sin productos</h2><p>'+(serverOn()?'Revisá la conexión o pedile al administrador que cargue el catálogo.':'Configurá el servidor en el botón de ajustes, o cargá productos de prueba.')+'</p>'+(serverOn()?'<button class="btn" data-a="sync">Reintentar</button>':'<button class="btn pri" data-a="demo">Cargar productos de prueba</button>')+'</div>';
-  const cl=['Todos'].concat(all.some(p=>enOferta(p)||escala(p))?['Ofertas']:[],cats().filter(c=>all.some(p=>p.cat===c)));if(all.some(p=>catIdx(p.cat)===999))cl.push('Otros');
+  if(ui.cat==='Ofertas'&&!all.some(p=>enOferta(p)))ui.cat='Todos';
+  const cl=['Todos'].concat(all.some(p=>enOferta(p))?['Ofertas']:[],cats().filter(c=>all.some(p=>p.cat===c)));if(all.some(p=>catIdx(p.cat)===999))cl.push('Otros');
   return '<div class="search">'+icon('search')+'<input id="q" type="search" placeholder="Buscar o escanear etiqueta" value="'+esc(ui.q)+'" autocomplete="off"></div>'+
-    '<div class="chips">'+cl.map(c=>'<button class="chip '+(ui.cat===c?'on':'')+'" data-a="cat" data-v="'+esc(c)+'">'+esc(c)+'</button>').join('')+'</div>'+
+    '<div class="chips">'+cl.map(c=>'<button class="chip '+(ui.cat===c?'on':'')+'" data-a="cat" data-v="'+esc(c)+'"'+(c==='Ofertas'?' style="border-color:var(--accent);font-weight:700"':'')+'>'+(c==='Ofertas'?'Ofertas de hoy':esc(c))+'</button>').join('')+'</div>'+
     '<div class="tags" id="tags">'+tilesHtml()+'</div>';
 }
 function tilesHtml(){
   const q=norm(ui.q),inc={};ui.cart.forEach(i=>{inc[i.pid]=(inc[i.pid]||0)+i.cant});
-  const ps=prodList().filter(p=>(ui.cat==='Todos'||(ui.cat==='Ofertas'&&(enOferta(p)||escala(p)))||p.cat===ui.cat||(ui.cat==='Otros'&&catIdx(p.cat)===999))&&(!q||norm(p.nombre).indexOf(q)>=0||String(p.plu||'')===q));
+  const ps=prodList().filter(p=>(ui.cat==='Todos'||(ui.cat==='Ofertas'&&enOferta(p))||p.cat===ui.cat||(ui.cat==='Otros'&&catIdx(p.cat)===999))&&(!q||norm(p.nombre).indexOf(q)>=0||String(p.plu||'')===q));
   if(!ps.length)return '<div class="empty" style="width:100%">Nada coincide con la búsqueda.</div>';
   return ps.map(p=>'<button class="tag '+(inc[p.id]?'in':'')+(enOferta(p)?' of':'')+'" data-a="pick" data-id="'+p.id+'">'+(inc[p.id]?'<span class="incart">'+qty(inc[p.id],p.unidad)+'</span>':'')+'<span class="tag-n">'+esc(p.nombre)+'</span>'+(enOferta(p)?'<span class="tag-of">Oferta <s>'+money(p.precio)+'</s></span>':'')+(escala(p)?'<span class="tag-esc">'+escTxt(p)+'</span>':'')+'<span class="tag-p">'+money(precioEf(p))+'<small>'+(p.unidad==='u'?'c/u':'kg')+'</small></span></button>').join('');
 }
