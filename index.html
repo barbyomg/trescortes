@@ -1226,8 +1226,9 @@ function ofPorque(p,sp,cob){const pct=Math.round((1-sp/p.precio)*100),c=ofCosto(
 function ofCosto(p){if(p.desdeRef){const r=despRef(p.desdeRef);if(!r)return 0;let c=0;Object.entries(r.cortes||{}).forEach(([k,f])=>{c+=f*(+(prod(k)||{}).costo||0)});return c}
   if(p.desde&&p.desde!==p.id){const o=prod(p.desde);return o?(+o.costo||0)/((+p.desdeRinde>0&&p.desdeRinde<=1)?p.desdeRinde:1):0}return +p.costo||0}
 /* Cortes preparados de un origen, debajo de su fila en Para ofertar */
+function ofMueve(q){const o=prod(q.desde);if(!o)return '';const r=(+q.desdeRinde>0&&q.desdeRinde<=1)?+q.desdeRinde:1;return `Cada kg vendido saca <b>${qty(Math.round(100/r)/100,o.unidad||'kg')}</b> de ${esc(o.nombre)}`}
 function ofPrepRows(x){const h=ymd();const L=prodList().filter(q=>q.desde===x.p.id&&q.id!==x.p.id&&q.activo!==false&&+q.precio>0&&!(q.oferta&&q.oferta.hasta===h)).sort((a,b)=>a.nombre.localeCompare(b.nombre));
-  return L.map(q=>{const sp=ofSugPrecio(q,x.cob);return `<tr class="ofprep"><td style="padding-left:26px"><span class="muted">↳</span> ${esc(q.nombre)}<br><span class="small muted" style="padding-left:16px">${money(q.precio)} · sale de ${esc(x.p.nombre)}</span></td><td class="n small muted">mismo stock</td><td></td><td></td><td class="n">${sp?`<b>${money(sp)}</b><br><span class="small muted">${ofPorque(q,sp,x.cob)}</span>`:`<span class="small muted">${ofCosto(q)?'sin margen':'sin costo'}</span>`}</td><td style="text-align:right"><button class="btn sm" data-a="ofsug" data-id="${q.id}">Ofertar</button></td></tr>`}).join('')}
+  return L.map(q=>{const sp=ofSugPrecio(q,x.cob);return `<tr class="ofprep"><td style="padding-left:26px"><span class="muted">↳</span> ${esc(q.nombre)}<br><span class="small muted" style="padding-left:16px">${money(q.precio)} · sale de ${esc(x.p.nombre)}</span></td><td colspan="3" class="small">${ofMueve(q)}</td><td class="n">${sp?`<b>${money(sp)}</b><br><span class="small muted">${ofPorque(q,sp,x.cob)}</span>`:`<span class="small muted">${ofCosto(q)?'sin margen':'sin costo'}</span>`}</td><td style="text-align:right"><button class="btn sm" data-a="ofsug" data-id="${q.id}">Ofertar</button></td></tr>`}).join('')}
 function ofDto(cob){return cob>7?20:cob>4?15:10}
 function precioCartel(x){if(x<10000)return Math.round(x/100)*100;const m=Math.floor(x/1000)*1000,b=Math.max(...[m+900,m+500,m-100].filter(v=>v<=x));return (x-b)/x>0.04?Math.round(x/100)*100:b}
 function ofSugPrecio(p,cob){const c=ofCosto(p),lista=+p.precio||0;if(!c||!(lista>0))return null;
@@ -1235,11 +1236,12 @@ function ofSugPrecio(p,cob){const c=ofCosto(p),lista=+p.precio||0;if(!c||!(lista
   let pr=precioCartel(lista*(1-ofDto(cob)/100));
   if(pr<tope)pr=Math.ceil(tope/100)*100;if(pr<piso)pr=piso;return pr<lista?pr:null}
 function ofInfo(pid,precio){const p=prod(pid);if(!p||!(+p.precio>0))return '';const c=ofCosto(p);
-  if(!c)return '<span class="muted">Este corte no tiene costo cargado: no se puede calcular la ganancia.</span>';
+  const mv=p.desde&&prod(p.desde)?'<br><span class="muted">'+ofMueve(p)+': ayuda a mover ese corte.</span>':'';
+  if(!c)return '<span class="muted">Este corte no tiene costo cargado: no se puede calcular la ganancia.</span>'+mv;
   const sp=ofSugPrecio(p),base=`Costo ${money(c)} el kg · Precio de lista ${money(p.precio)} (ganás ${Math.round((p.precio/c-1)*100)}%)`,
     sug=sp?`<br><span class="muted">Sugerencia: ${money(sp)} (-${Math.round((1-sp/p.precio)*100)}%), según cuánto tarda en salir. Te deja ${Math.round((sp/c-1)*100)}% de ganancia sobre el costo.</span>`:`<br><span class="muted">Sugerencia: este corte ya está cerca del costo; con menos de ${ofGan()}% de ganancia no conviene bajarlo mucho.</span>`;
-  if(!(precio>0))return base+sug;
-  const g=Math.round((precio/c-1)*100);return base+` · Con ${money(precio)} ganás <b>${g}% (${money(precio-c)} por kg)</b>`+sug}
+  if(!(precio>0))return base+sug+mv;
+  const g=Math.round((precio/c-1)*100);return base+` · Con ${money(precio)} ganás <b>${g}% (${money(precio-c)} por kg)</b>`+sug+mv}
 function ofHoy(){const h=ymd();return prodList().filter(p=>p.activo!==false&&p.oferta&&+p.oferta.precio>0&&p.oferta.hasta===h).sort((a,b)=>a.nombre.localeCompare(b.nombre))}
 const _ofLogo={};function ofLogo(col){if(_ofLogo[col])return _ofLogo[col];_ofLogo[col]=new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(LOGO.replace(/currentColor/g,col).replace(/var\(--acc2,#A3242B\)/g,'#A3242B'))});return _ofLogo[col]}
 async function ofOpts(){try{await document.fonts.load('700 40px "TC Display"')}catch(e){}const ps=ofHoy();
