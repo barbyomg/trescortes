@@ -908,6 +908,9 @@ function prepUso(o,cont){if(!o||!o.contado)return null;const hs=prodList().filte
     pk+=k;pc+=i.partes&&i.partes[o.id]!=null?+i.partes[o.id]||0:k/rc})});
   if(pk<2)return null;const falt=Math.max(0,r3((+o.stock||0)-cont)),usada=r3(pc+falt),rinde=usada>0?pk/usada:NaN;
   return {hs,pk:r3(pk),usada,rinde,ok:rinde>=0.4&&rinde<=1}}
+function recPrepHtml(p,cont){const u=prepUso(p,cont);if(!u)return '';const nom=u.hs.length===1?u.hs[0].nombre:'preparados';
+  return u.ok?`<div class="small" style="margin-top:4px;line-height:1.35;color:var(--ink)">Para ${qty(u.pk,'kg')} de ${esc(nom)} se usaron <b>≈ ${qty(Math.round(u.usada*10)/10,'kg')}</b><br><span class="muted">rinde ${pct(u.rinde)} · se guarda al confirmar</span></div>`
+    :`<div class="small muted" style="margin-top:4px">Con este conteo no cierra la carne usada para ${esc(nom)}</div>`}
 function rindeNuevo(h,med){const n=Math.min(3,+h.desdeRindeN||0),old=(+h.desdeRinde>0&&h.desdeRinde<=1)?+h.desdeRinde:null;return Math.round((n&&old?(old*n+med)/(n+1):med)*1000)/1000}
 function recCalc(){const out={n:0,falt:0,faltC:0,faltV:0,sob:0,sobC:0,uso:0,usoC:0,nIns:0,ini:0};const v=ui.rec||{};
   Object.entries(v).forEach(([pid,val])=>{if(val===''||val==null)return;const p=prod(pid);if(!p)return;const d=r3((+p.stock||0)-recNum(val));out.n++;if(!p.contado){out.ini++;return}
@@ -918,7 +921,7 @@ function recResumenHtml(){const c=recCalc();return `<div><span class="sl">Contad
   <div><span class="sl">Sobrante</span><span class="sv">${fkg(r3(c.sob))}</span><span class="ss">${money(c.sobC)} al costo</span></div>${c.ini?`<div><span class="sl">Stock inicial</span><span class="sv">${c.ini}</span><span class="ss">productos contados por primera vez · no es merma</span></div>`:''}${c.nIns?`<div><span class="sl">Usado en elaboración</span><span class="sv">${money(c.usoC)}</span><span class="ss">${c.nIns} insumos contados · no es merma</span></div>`:''}`}
 function recDifHtml(p){const v=(ui.rec||{})[p.id];if(v===''||v==null)return '<td class="n muted">—</td><td class="n hm muted">—</td>';const cont=recNum(v),d=r3(cont-(+p.stock||0)),rv=recRevisar(p,cont);if(!p.contado)return '<td class="n"><span class="b">Stock inicial</span></td><td class="n hm muted">—</td>';
   if(esIns(p))return `<td class="n">${d<0?'Usado '+qi(p,-d):d>0?'+'+qi(p,d):'—'}</td><td class="n hm">${money(Math.abs(d)*(+p.costo||0))}</td>`;
-  return `<td class="n ${d<0?'neg-v':d>0?'pos-v':''}">${d>0?'+':''}${qty(d,p.unidad)}${rv?`<div class="small"><span class="b bad">Revisá</span> faltan ${qty(rv.d,p.unidad)}, se vendieron ${qty(rv.v,p.unidad)}</div>`:''}</td><td class="n hm">${money(d*(+p.costo||0))}</td>`}
+  return `<td class="n ${d<0?'neg-v':d>0?'pos-v':''}">${d>0?'+':''}${qty(d,p.unidad)}${rv?`<div class="small"><span class="b bad">Revisá</span> faltan ${qty(rv.d,p.unidad)}, se vendieron ${qty(rv.v,p.unidad)}</div>`:''}${recPrepHtml(p,cont)}</td><td class="n hm">${money(d*(+p.costo||0))}</td>`}
 function mermaPorCorte(dias){const a=ymd(new Date(Date.now()-dias*864e5)),b=ymd();const m={};const g=pid=>m[pid]||(m[pid]={ing:0,ven:0,mer:0,merC:0});
   Object.values(S.compras).forEach(c=>{if(c.fecha<a||c.fecha>b)return;if(c.tipo==='media')Object.entries(c.despiece||{}).forEach(([pid,x])=>g(pid).ing+=+x.kg||0);else(c.rows||[]).forEach(r=>{if(r.pid)g(r.pid).ing+=+r.cant||0})});
   ticketsRange(a,b).forEach(t=>(t.items||[]).forEach(i=>{if(i.pid)g(i.pid).ven+=+i.cant||0}));
