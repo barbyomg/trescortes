@@ -944,7 +944,7 @@ VIEWS.recuento=()=>{
   const recs=[];Object.values(S.mermas).forEach(doc=>Object.entries(doc.recuentos||{}).forEach(([id,r])=>recs.push({...r,id})));recs.sort((a,b)=>b.ts-a.ts);
   const mc=mermaPorCorte(30);
   return `<div class="head"><div><h1>Recuento de stock</h1><p class="sub">Pesá lo que hay en la cámara y en la vitrina y cargalo. La diferencia con lo que dice el sistema es la merma real: grasa, recortes, lo que se tira y lo que se va sin cobrar.</p></div>
-  <div class="actions"><button class="btn" data-a="reclimpiar">Limpiar</button><button class="btn pri" data-a="recguardar">Guardar recuento</button></div></div>
+  <div class="actions">${recs.length?'<button class="btn" data-a="semver">Reporte de la semana</button>':''}<button class="btn" data-a="reclimpiar">Limpiar</button><button class="btn pri" data-a="recguardar">Guardar recuento</button></div></div>
   <div class="strip" id="recsum">${recResumenHtml()}</div>
   <div class="chips">${cats.map(c=>`<button class="chip ${(ui.recCat||'Vacuno')===c?'on':''}" data-a="reccat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>
   ${enEl?`<p class="small muted" style="margin:0 0 8px">Pesá o contá lo que queda de cada insumo. La diferencia es lo que se usó en milanesas y hamburguesas: <b>no cuenta como merma</b>, porque ya está como gasto cuando se compró. Los insumos se agregan y configuran en <a href="#compras">Compras</a>.</p>`:`<p class="small muted" style="margin:0 0 8px">La primera vez que se cuenta un producto queda como <b>stock inicial</b> (no es merma); desde ahí se mide todo. Si un corte está en varias piezas, sumalas en el mismo casillero: <b>3,2 + 2,8 + 1,5</b>. <b>Vendido</b> es lo que salió desde el último recuento de ese corte. Dejá vacío lo que no pesaste; si un corte no está, poné 0. Si falta mucho más de lo normal comparado con lo vendido, se marca <span class="b bad">Revisá</span> para volver a pesarlo.</p>`}
@@ -1208,17 +1208,23 @@ function ofSugeridos(){const h=ymd(),uc=ultCompras();
 function ofGan(){const v=((S.config||{}).negocio||{}).ofertaGanancia;return v!=null&&v!==''?+v:20}
 /* Precio de oferta sugerido: el costo más la ganancia mínima que se quiere, redondeado a $100. null si no hay margen para bajar */
 /* Precio sugerido: descuento según cuánto tarda en salir (10/15/20 %, tope 25 %), sin bajar del costo + 20 %, redondeado a precio de cartel (termina en 900 o 500) */
-function ofCob(p){const vd=ventaDiaria(p);return vd>0?(+p.stock||0)/vd:Infinity}
-function ofPorque(p,sp,cob){const pct=Math.round((1-sp/p.precio)*100),c=+p.costo||0,piso=Math.ceil(c*(1+ofGan()/100)/100)*100;
+function ofCob(p){const o=p.desde&&p.desde!==p.id&&prod(p.desde);if(o)return ofCob(o);const vd=ventaDiaria(p);return vd>0?(+p.stock||0)/vd:Infinity}
+function ofPorque(p,sp,cob){const pct=Math.round((1-sp/p.precio)*100),c=ofCosto(p),piso=Math.ceil(c*(1+ofGan()/100)/100)*100;
   const dias=cob===Infinity?'no se vendió esta semana':'tarda '+(cob<10?String(Math.round(cob*10)/10).replace('.',','):Math.round(cob))+' días';
   return sp<=piso&&ofDto(cob)>pct?`-${pct}% · no baja más por el costo`:`-${pct}% · ${dias}`}
+/* Costo por kg: los cortes preparados (Bife de chorizo desde Bife angosto) toman el costo del origen con su rinde */
+function ofCosto(p){if(p.desdeRef){const r=despRef(p.desdeRef);if(!r)return 0;let c=0;Object.entries(r.cortes||{}).forEach(([k,f])=>{c+=f*(+(prod(k)||{}).costo||0)});return c}
+  if(p.desde&&p.desde!==p.id){const o=prod(p.desde);return o?(+o.costo||0)/((+p.desdeRinde>0&&p.desdeRinde<=1)?p.desdeRinde:1):0}return +p.costo||0}
+/* Cortes preparados de un origen, debajo de su fila en Para ofertar */
+function ofPrepRows(x){const h=ymd();const L=prodList().filter(q=>q.desde===x.p.id&&q.id!==x.p.id&&q.activo!==false&&+q.precio>0&&!(q.oferta&&q.oferta.hasta===h)).sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  return L.map(q=>{const sp=ofSugPrecio(q,x.cob);return `<tr class="ofprep"><td style="padding-left:26px"><span class="muted">↳</span> ${esc(q.nombre)}<br><span class="small muted" style="padding-left:16px">${money(q.precio)} · sale de ${esc(x.p.nombre)}</span></td><td class="n small muted">mismo stock</td><td></td><td></td><td class="n">${sp?`<b>${money(sp)}</b><br><span class="small muted">${ofPorque(q,sp,x.cob)}</span>`:`<span class="small muted">${ofCosto(q)?'sin margen':'sin costo'}</span>`}</td><td style="text-align:right"><button class="btn sm" data-a="ofsug" data-id="${q.id}">Ofertar</button></td></tr>`}).join('')}
 function ofDto(cob){return cob>7?20:cob>4?15:10}
 function precioCartel(x){if(x<10000)return Math.round(x/100)*100;const m=Math.floor(x/1000)*1000,b=Math.max(...[m+900,m+500,m-100].filter(v=>v<=x));return (x-b)/x>0.04?Math.round(x/100)*100:b}
-function ofSugPrecio(p,cob){const c=+p.costo||0,lista=+p.precio||0;if(!c||!(lista>0))return null;
+function ofSugPrecio(p,cob){const c=ofCosto(p),lista=+p.precio||0;if(!c||!(lista>0))return null;
   if(cob==null)cob=ofCob(p);const piso=Math.ceil(c*(1+ofGan()/100)/100)*100,tope=lista*0.75;
   let pr=precioCartel(lista*(1-ofDto(cob)/100));
   if(pr<tope)pr=Math.ceil(tope/100)*100;if(pr<piso)pr=piso;return pr<lista?pr:null}
-function ofInfo(pid,precio){const p=prod(pid);if(!p||!(+p.precio>0))return '';const c=+p.costo||0;
+function ofInfo(pid,precio){const p=prod(pid);if(!p||!(+p.precio>0))return '';const c=ofCosto(p);
   if(!c)return '<span class="muted">Este corte no tiene costo cargado: no se puede calcular la ganancia.</span>';
   const sp=ofSugPrecio(p),base=`Costo ${money(c)} el kg · Precio de lista ${money(p.precio)} (ganás ${Math.round((p.precio/c-1)*100)}%)`,
     sug=sp?`<br><span class="muted">Sugerencia: ${money(sp)} (-${Math.round((1-sp/p.precio)*100)}%), según cuánto tarda en salir. Te deja ${Math.round((sp/c-1)*100)}% de ganancia sobre el costo.</span>`:`<br><span class="muted">Sugerencia: este corte ya está cerca del costo; con menos de ${ofGan()}% de ganancia no conviene bajarlo mucho.</span>`;
@@ -1232,7 +1238,7 @@ async function ofDibujar(){const a=$('#of-cv-s'),b=$('#of-cv-p');if(!a||!b)retur
 VIEWS.ofertas=()=>{const h=ymd(),u=ui.of||(ui.of={modo:'precio'}),lista=ofHoy();
   const opts=prodList().filter(p=>ofCatOk(p)&&p.activo!==false&&!esIns(p)&&+p.precio>0&&!(p.oferta&&p.oferta.hasta===h)).sort((a,b)=>a.nombre.localeCompare(b.nombre));
   setTimeout(ofDibujar,30);const sug=ofSugeridos(),DS=['dom','lun','mar','mié','jue','vie','sáb'];
-  const sugHtml=sug.length?`<h3>Para ofertar</h3><p class="muted" style="margin-top:-6px">Los cortes${(u.cat&&u.cat!=='Todos')?' de '+(OFCATS.find(x=>x[0]===u.cat)||[0,''])[1].toLowerCase():''} con más stock: los que se compraron hace 2 días o más, y los que al ritmo de venta de esta semana tardan 2 días o más en salir.</p><div class="tw"><table><thead><tr><th>Corte</th><th class="n">Stock</th><th>Alcanza para</th><th>Comprado</th><th class="n">Sugerido</th><th></th></tr></thead><tbody>${sug.map(x=>{const sp=ofSugPrecio(x.p,x.cob);return `<tr><td><b>${esc(x.p.nombre)}</b><br><span class="small muted">${money(x.p.precio)}</span></td><td class="n"><b>${qty(x.p.stock,x.p.unidad||"kg")}</b></td><td>${x.cob===Infinity?'<span class="small neg-v">sin ventas en la semana</span>':`<b class="${x.cob>=3?'neg-v':''}">≈ ${x.cob<10?String(Math.round(x.cob*10)/10).replace('.',','):Math.round(x.cob)} días</b><br><span class="small muted">sale ${qty(r3(x.vd),x.p.unidad||'kg')} por día</span>`}</td><td>${DS[new Date(x.f+'T12:00:00').getDay()]} ${fdc(x.f)}<br><span class="small ${x.d>=4?'neg-v':'muted'}">hace ${x.d} días</span></td><td class="n">${sp?`<b>${money(sp)}</b><br><span class="small muted">${ofPorque(x.p,sp,x.cob)}</span>`:`<span class="small muted">${+x.p.costo?'sin margen':'sin costo'}</span>`}</td><td style="text-align:right"><button class="btn sm" data-a="ofsug" data-id="${x.p.id}">Ofertar</button></td></tr>`}).join('')}</tbody></table></div>`:'';
+  const sugHtml=sug.length?`<h3>Para ofertar</h3><p class="muted" style="margin-top:-6px">Los cortes${(u.cat&&u.cat!=='Todos')?' de '+(OFCATS.find(x=>x[0]===u.cat)||[0,''])[1].toLowerCase():''} con más stock: los que se compraron hace 2 días o más, y los que al ritmo de venta de esta semana tardan 2 días o más en salir.</p><div class="tw"><table><thead><tr><th>Corte</th><th class="n">Stock</th><th>Alcanza para</th><th>Comprado</th><th class="n">Sugerido</th><th></th></tr></thead><tbody>${sug.map(x=>{const sp=ofSugPrecio(x.p,x.cob);return `<tr><td><b>${esc(x.p.nombre)}</b><br><span class="small muted">${money(x.p.precio)}</span></td><td class="n"><b>${qty(x.p.stock,x.p.unidad||"kg")}</b></td><td>${x.cob===Infinity?'<span class="small neg-v">sin ventas en la semana</span>':`<b class="${x.cob>=3?'neg-v':''}">≈ ${x.cob<10?String(Math.round(x.cob*10)/10).replace('.',','):Math.round(x.cob)} días</b><br><span class="small muted">sale ${qty(r3(x.vd),x.p.unidad||'kg')} por día</span>`}</td><td>${DS[new Date(x.f+'T12:00:00').getDay()]} ${fdc(x.f)}<br><span class="small ${x.d>=4?'neg-v':'muted'}">hace ${x.d} días</span></td><td class="n">${sp?`<b>${money(sp)}</b><br><span class="small muted">${ofPorque(x.p,sp,x.cob)}</span>`:`<span class="small muted">${+x.p.costo?'sin margen':'sin costo'}</span>`}</td><td style="text-align:right"><button class="btn sm" data-a="ofsug" data-id="${x.p.id}">Ofertar</button></td></tr>${ofPrepRows(x)}`}).join('')}</tbody></table></div>`:'';
   const catChips=`<div class="chips" style="margin:0 0 12px">${OFCATS.map(x=>`<button class="chip ${(u.cat||'Todos')===x[0]?'on':''}" data-a="ofcat" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>`;
   return `<p class="muted">Valen solo hoy, ${fdc(h)}. La caja las cobra a ese precio hasta la medianoche y después vuelve sola al precio normal.</p>
   ${catChips}<div class="box"><div class="g3" style="align-items:end"><label class="f" style="margin:0"><span>Corte</span><select id="of-pid"><option value="">Elegí un corte…</option>${opts.map(p=>`<option value="${p.id}" ${u.pid===p.id?'selected':''}>${esc(p.nombre)} · ${money(p.precio)}</option>`).join('')}</select></label>
@@ -1359,6 +1365,40 @@ VIEWS.gastos=()=>{
 };
 
 /* Venta por corte: kilos, plata y precio promedio. Sin ganancia por corte (el costo por corte depende del reparto del despiece) */
+/* Semana del recuento: lo vendido entre un recuento y el anterior, con costo, merma del recuento y ganancia por corte.
+   Los cortes preparados (Bife de chorizo, Colita…) se suman a su corte de origen, que es el que se cuenta. */
+function recuentosList(){const L=[];Object.values(S.mermas||{}).forEach(doc=>Object.entries(doc.recuentos||{}).forEach(([id,r])=>L.push({...r,id})));return L.sort((a,b)=>b.ts-a.ts)}
+function semanaRec(rid){const L=recuentosList();const i=Math.max(0,L.findIndex(r=>r.id===rid));const R=L[i];if(!R)return null;const P=L[i+1]||null;
+  const a=P?P.fecha:masDias(R.fecha,-7),t0=P?P.ts:0,t1=R.ts;const m={};
+  const key=pid=>{const p=prod(pid);return p&&p.desde&&p.desde!==pid&&prod(p.desde)?p.desde:pid};
+  const g=pid=>{const k=key(pid);return m[k]||(m[k]={pid:k,cant:0,ventas:0,costo:0,sinC:0,mer:0,merC:0,hijos:{}})};
+  ticketsRange(a,R.fecha).forEach(t=>{const ts=+t.ts||0;if(ts&&(ts<=t0||ts>t1))return;if(!ts&&(t.fecha<=a&&P))return;
+    (t.items||[]).forEach(it=>{if(!it.pid)return;const p=prod(it.pid)||{},x=g(it.pid);let c=+it.costo||0;if(!c)c=ofCosto(p);const k=+it.cant||0;
+      x.cant+=k;x.ventas+=+it.sub||0;x.costo+=k*c;if(!c)x.sinC+=+it.sub||0;if(x.pid!==it.pid)x.hijos[it.pid]=(x.hijos[it.pid]||0)+k})});
+  Object.values(S.mermas||{}).forEach(doc=>Object.values(doc.items||{}).forEach(it=>{if(it.recuento!==R.id||!it.pid)return;const x=g(it.pid);x.mer+=+it.kg||0;x.merC+=(+it.kg||0)*(+it.costo||0)}));
+  const rows=Object.values(m).map(x=>({...x,p:prod(x.pid),gan:x.ventas-x.costo-x.merC})).filter(x=>x.p&&(x.cant>0||Math.abs(x.mer)>0.0005));
+  rows.forEach(x=>x.mg=x.ventas?x.gan/x.ventas:NaN);return {R,P,a,rows,L}}
+function semanaRecHtml(){const L=recuentosList();if(!L.length)return `<div class="box muted">Todavía no hay recuentos guardados. Cuando guardes el recuento del lunes, acá aparece lo que se vendió en la semana, qué cortes salieron más y cuánto se ganó con cada uno.</div>`;
+  const rid=L.some(r=>r.id===ui.semRec)?ui.semRec:L[0].id,S0=semanaRec(rid);
+  const cats=['Todos'].concat(CATS.filter(c=>S0.rows.some(x=>x.p.cat===c)));const cf=cats.includes(ui.semCat)?ui.semCat:'Todos';
+  const rows=S0.rows.filter(x=>cf==='Todos'||x.p.cat===cf);const sk=['cant','gan','menos'].includes(ui.semSort)?ui.semSort:'cant';
+  rows.sort((x,y)=>sk==='menos'?x.gan-y.gan:y[sk]-x[sk]);
+  const T=rows.reduce((t,x)=>({v:t.v+x.ventas,c:t.c+x.costo,m:t.m+x.merC,k:t.k+(x.p.unidad==='u'?0:x.cant),g:t.g+x.gan,s:t.s+x.sinC}),{v:0,c:0,m:0,k:0,g:0,s:0});
+  const perd=rows.filter(x=>x.gan<0&&x.ventas>0),top=[...rows].sort((x,y)=>y.cant-x.cant)[0],mejor=[...rows].sort((x,y)=>y.gan-x.gan)[0];
+  const DS=['dom','lun','mar','mié','jue','vie','sáb'],lbl=r=>`${DS[new Date(r.fecha+'T12:00:00').getDay()]} ${fdc(r.fecha)}`;
+  const sb=(k,l)=>`<button class="chip ${sk===k?'on':''}" data-a="semsort" data-v="${k}">${l}</button>`;
+  return `<div class="chips">${L.slice(0,8).map(r=>`<button class="chip ${r.id===rid?'on':''}" data-a="semrec" data-v="${r.id}">Recuento ${lbl(r)}</button>`).join('')}</div>
+  <p class="small muted" style="margin:-4px 0 10px">${S0.P?`Ventas desde el recuento del ${lbl(S0.P)} hasta el del ${lbl(S0.R)}`:`Primer recuento: ventas de los 7 días anteriores al ${lbl(S0.R)}`}. La merma es la que dio este recuento.</p>
+  <div class="strip"><div><span class="sl">Vendido</span><span class="sv">${money(T.v)}</span><span class="ss">${fkg(r3(T.k))}</span></div>
+  <div><span class="sl">Costo de lo vendido</span><span class="sv">${money(T.c)}</span></div>
+  <div><span class="sl">Merma del recuento</span><span class="sv ${T.m>0?'neg-v':''}">${money(T.m)}</span><span class="ss">al costo</span></div>
+  <div><span class="sl">Ganancia</span><span class="sv ${T.g<0?'neg-v':'pos-v'}">${money(T.g)}</span><span class="ss">Margen ${pct(T.v?T.g/T.v:NaN)} · antes de gastos fijos</span></div></div>
+  ${rows.length?`<div class="box" style="margin:12px 0">${top?`Lo más vendido: <b>${esc(top.p.nombre)}</b> (${qty(r3(top.cant),top.p.unidad)}). `:''}${mejor&&mejor.gan>0?`El que más ganancia dejó: <b>${esc(mejor.p.nombre)}</b> (${money(mejor.gan)}). `:''}${perd.length?`<span class="neg-v">Perdieron plata: <b>${perd.map(x=>esc(x.p.nombre)).join(', ')}</b>.</span>`:'Ningún corte perdió plata.'}</div>`:''}
+  <div class="chips">${cats.map(c=>`<button class="chip ${cf===c?'on':''}" data-a="semcat" data-v="${c}">${c==='Vacuno'?'Carne':c}</button>`).join('')}<span style="flex:1"></span>${sb('cant','Más vendidos')}${sb('gan','Más ganancia')}${sb('menos','Menos ganancia')}</div>
+  ${rows.length?`<div class="tw"><table><thead><tr><th>Corte</th><th class="n">Vendido</th><th class="n">Ventas</th><th class="n hm">Costo</th><th class="n">Merma</th><th class="n">Ganancia</th><th class="n">Margen</th></tr></thead><tbody>${rows.map(x=>{const hj=Object.keys(x.hijos).map(id=>(prod(id)||{}).nombre).filter(Boolean);
+    return `<tr><td><b>${esc(x.p.nombre)}</b>${hj.length?`<br><span class="small muted">incluye ${esc(hj.join(', '))}</span>`:''}${x.sinC?`<br><span class="b warn">sin costo cargado</span>`:''}</td><td class="n">${qty(r3(x.cant),x.p.unidad)}</td><td class="n">${money(x.ventas)}</td><td class="n hm">${money(x.costo)}</td><td class="n ${x.merC>0?'neg-v':''}">${Math.abs(x.mer)>0.0005?`${x.mer>0?'':'+'}${qty(r3(-x.mer),x.p.unidad).replace(/^-/,'−')}<br><span class="small">${money(x.merC)}</span>`:'<span class="muted">—</span>'}</td><td class="n ${x.gan<0?'neg-v':'pos-v'}"><b>${money(x.gan)}</b></td><td class="n">${x.sinC?'<span class="b neu">—</span>':margenBadge(x.mg)}</td></tr>`}).join('')}
+    <tr class="tot"><td>Total</td><td class="n">${fkg(r3(T.k))}</td><td class="n">${money(T.v)}</td><td class="n hm">${money(T.c)}</td><td class="n">${money(T.m)}</td><td class="n">${money(T.g)}</td><td class="n">${pct(T.v?T.g/T.v:NaN)}</td></tr></tbody></table></div>
+  <p class="small muted">Ganancia = lo que se cobró − lo que costó la carne vendida − la merma del recuento. No descuenta gastos fijos (alquiler, luz, sueldos), que están en la pestaña General.${T.s?` Hay ${money(T.s)} vendidos en cortes sin costo cargado: esa parte figura como ganancia completa.`:''}</p>`:'<div class="box muted">No hay ventas en esta categoría para ese período.</div>'}`}
 function ventaCortesHtml(r){const cats=['Todos'].concat(CATS.filter(c=>Object.values(r.pp).some(x=>(prod(x.pid)||{}).cat===c)));const cf=cats.includes(ui.vcCat)?ui.vcCat:'Todos';
   const rows=Object.values(r.pp).filter(x=>cf==='Todos'||(prod(x.pid)||{}).cat===cf).map(x=>({...x,pk:x.cant>0?x.ventas/x.cant:0}));const tot=rows.reduce((s,x)=>s+x.ventas,0),kg=rows.filter(x=>x.unidad!=='u').reduce((s,x)=>s+x.cant,0);
   const sk=['cant','ventas','pk'].includes(ui.vcSort)?ui.vcSort:'ventas';rows.sort((a,b)=>b[sk]-a[sk]);const mx=Math.max(1,...rows.map(x=>x.ventas));
@@ -1398,10 +1438,10 @@ VIEWS.reportes=()=>{
   let egrCaja=0;Object.values(S.caja).forEach(d=>{if(d.fecha>=a&&d.fecha<=b)Object.values(d.movs||{}).forEach(m=>{if(m.tipo==='egreso')egrCaja+=m.monto})});
   const ent=entCont+cobros,sal=compCont+pagosProv+r.gastos+egrCaja;
   const th=(k,l)=>`<th class="n"><button class="${sk===k?'on':''}" data-a="rsort" data-v="${k}">${l}</button></th>`;
-  return `<div class="head"><div><h1>Reportes</h1><p class="sub">${fdc(a)} al ${fdc(b)}</p></div></div>
-  <div class="chips">${Object.entries(PER).map(([k,l])=>`<button class="chip ${ui.periodo===k?'on':''}" data-a="periodo" data-v="${k}">${l}</button>`).join('')}</div>
-  <div class="seg" style="margin-bottom:12px;max-width:520px">${[['general','General'],['cortes','Venta por corte'],['despiece','Despiece']].map(([k,l])=>`<button class="${(ui.repTab||'general')===k?'on':''}" data-a="reptab" data-v="${k}">${l}</button>`).join('')}</div>
-  ${(ui.repTab||'general')==='cortes'?ventaCortesHtml(r):(ui.repTab||'general')==='despiece'?despieceRepHtml(a,b):`
+  return `<div class="head"><div><h1>Reportes</h1>${ui.repTab==='semana'?'':`<p class="sub">${fdc(a)} al ${fdc(b)}</p>`}</div></div>
+  ${ui.repTab==='semana'?'':`<div class="chips">${Object.entries(PER).map(([k,l])=>`<button class="chip ${ui.periodo===k?'on':''}" data-a="periodo" data-v="${k}">${l}</button>`).join('')}</div>`}
+  <div class="seg" style="margin-bottom:12px;max-width:520px">${[['general','General'],['semana','Semana del recuento'],['cortes','Venta por corte'],['despiece','Despiece']].map(([k,l])=>`<button class="${(ui.repTab||'general')===k?'on':''}" data-a="reptab" data-v="${k}">${l}</button>`).join('')}</div>
+  ${(ui.repTab||'general')==='semana'?semanaRecHtml():(ui.repTab||'general')==='cortes'?ventaCortesHtml(r):(ui.repTab||'general')==='despiece'?despieceRepHtml(a,b):`
   <div class="strip"><div><span class="sl">Ventas</span><span class="sv">${money(r.ventas)}</span><span class="ss">${r.n} tickets, promedio ${money(r.n?r.ventas/r.n:0)}</span></div>
   <div><span class="sl">Ganancia bruta</span><span class="sv">${money(r.bruta)}</span><span class="ss">Margen ${pct(r.ventas?mg:NaN)}</span></div>
   <div><span class="sl">Ganancia neta</span><span class="sv ${r.neta<0?'neg-v':'pos-v'}">${money(r.neta)}</span><span class="ss">Después de gastos fijos y mermas</span></div>
@@ -2148,7 +2188,7 @@ const ACT={
         const extra={};if(esMila(p)){extra.contadoKg=cont;if(p.contado&&p.contadoKg!=null){const carne=carneDesde(p),vend=recVendido(p);if(carne>=1){const rr=(vend+cont-(+p.contadoKg))/carne;if(rr>=0.7&&rr<=2.5)extra.rindeElab=Math.round(rr*1000)/1000}}}
         save('productos',pid,Object.assign({stock:cont,contado:hoy,contadoTs:Date.now()},extra));if(!p.contado)return;if(d&&esIns(p)){cons[uid()]={fecha:hoy,pid,nombre:p.nombre,cant:d,costo:+p.costo||0,recuento:rid};return}if(d)items[uid()]={fecha:hoy,pid,nombre:p.nombre,kg:d,costo:+p.costo||0,motivo:'Recuento',recuento:rid}});
       save('mermas',m,{mes:m,items,consumos:cons,recuentos:{[rid]:{fecha:hoy,ts:Date.now(),n:c.n,ins:c.nIns,uso:r3(c.uso),usoC:Math.round(c.usoC),falt:r3(c.falt),faltC:Math.round(c.faltC),faltV:Math.round(c.faltV),sob:r3(c.sob),sobC:Math.round(c.sobC)}}});
-      ui.rec={};toast('Recuento guardado. Stock corregido.',3500)},true)},
+      ui.rec={};toast('Recuento guardado. Abriendo el reporte de la semana.',3500);setTimeout(()=>ACT.semver(),400)},true)},
   mtipo:el=>{M.tipo=el.dataset.v;el.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el));$('#m-lab span').textContent=M.tipo==='merma'?'Cantidad perdida':'Stock real contado'},
   savemerma:()=>{const pid=$('#m-pid').value,p=prod(pid);const v=num($('#m-kg').value);if(!p)return;
     let perd=M.tipo==='merma'?v:r3((+p.stock||0)-v);if(M.tipo==='merma'&&v<=0){toast('Cargá la cantidad perdida.');return}
@@ -2312,7 +2352,7 @@ const ACT={
   copiargastos:()=>{const m=ui.mesG,p=S.gastos[addMonth(m,-1)];if(!p)return;const items={};Object.values(p.items||{}).forEach(i=>items[uid()]={...i});save('gastos',m,{mes:m,items});toast('Gastos copiados. Ajustá los montos que cambiaron.')},
   periodo:el=>{ui.periodo=el.dataset.v;render()},
   rsort:el=>{ui.rankSort=el.dataset.v;render()},
-  reptab:el=>{ui.repTab=el.dataset.v;render()},vcsort:el=>{ui.vcSort=el.dataset.v;render()},vccat:el=>{ui.vcCat=el.dataset.v;render()},dsanim:el=>{ui.dsAnim=el.dataset.v;render()},
+  reptab:el=>{ui.repTab=el.dataset.v;render()},vcsort:el=>{ui.vcSort=el.dataset.v;render()},semrec:el=>{ui.semRec=el.dataset.v;render()},semsort:el=>{ui.semSort=el.dataset.v;render()},semcat:el=>{ui.semCat=el.dataset.v;render()},semver:()=>{ui.repTab='semana';ui.semRec=null;location.hash='reportes';render()},vccat:el=>{ui.vcCat=el.dataset.v;render()},dsanim:el=>{ui.dsAnim=el.dataset.v;render()},
   csvventas:()=>{const m=ui.mesC;const ts=ticketsRange(m+'-01',m+'-'+pad(daysIn(m)));const rows=[['Fecha','Hora','Ticket','Comprobante','Pago','Cliente','Producto','Cantidad','Unidad','Precio','Subtotal']];ts.forEach(t=>(t.items||[]).forEach(i=>rows.push([t.fecha,fhr(t.ts),t.n,COMPS[t.comp]||'',medioTxt(t),t.cliente?(S.clientes[t.cliente]||{}).nombre||'':'',i.nombre,dec(i.cant),i.unidad,dec(i.precio),dec(i.sub)])));downloadFile('ventas-'+m+'.csv',csv(rows))},
   csviva:()=>{const m=ui.mesC,cf=cfg();const ts=ticketsRange(m+'-01',m+'-'+pad(daysIn(m)));const rows=[['Fecha','Comprobante','Número','Neto 10,5','IVA 10,5','Neto 21','IVA 21','Total']];ts.forEach(t=>{let a={10.5:0,21:0};(t.items||[]).forEach(i=>{const r=cf.iva[i.cat]!=null?cf.iva[i.cat]:21;a[r]=(a[r]||0)+i.sub});const iv1=ivaDe(a[10.5]||0,10.5),iv2=ivaDe(a[21]||0,21);rows.push([t.fecha,COMPS[t.comp]||'',t.n,dec((a[10.5]||0)-iv1),dec(iv1),dec((a[21]||0)-iv2),dec(iv2),dec(t.total)])});downloadFile('libro-iva-ventas-'+m+'.csv',csv(rows))},
   csvcompras:()=>{const m=ui.mesC,cf=cfg();const rows=[['Fecha','Proveedor','Tipo','Kg','Total','Con factura','IVA crédito','Pago']];Object.values(S.compras).filter(c=>(c.fecha||'').startsWith(m)).sort((a,b)=>a.fecha.localeCompare(b.fecha)).forEach(c=>{const iv=ivaCompra(c,cf);rows.push([c.fecha,provName(c.proveedor),c.tipo==='media'?'Desposte '+anim(c):'Mercadería',dec(c.kg),dec(c.total),c.facturaA?'Sí':'No',dec(iv),c.pago==='cc'?'A cuenta':MEDIOS[c.pago]||c.pago])});downloadFile('compras-'+m+'.csv',csv(rows))},
