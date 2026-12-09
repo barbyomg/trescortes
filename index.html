@@ -411,7 +411,7 @@ const MEDIOS={efectivo:'Efectivo',debito:'Débito',credito:'Crédito',qr:'QR',mp
 /* Pago combinado desde la caja: t.medio='mixto' y t.pagos=[{medio,monto}] */
 const pagosT=t=>Array.isArray(t.pagos)&&t.pagos.length?t.pagos:[{medio:t.medio,monto:t.total}];
 const medioTxt=t=>Array.isArray(t.pagos)&&t.pagos.length>1?t.pagos.map(x=>(MEDIOS[x.medio]||x.medio)+' '+money(x.monto)).join(' + '):(MEDIOS[t.medio]||t.medio||'');
-const COMPS={X:'Ticket',B:'Factura B',A:'Factura A'};
+const COMPS={X:'Ticket (sin factura)',C:'Factura C',B:'Factura B',A:'Factura A'};
 const GCATS=['Alquiler','Servicios','Sueldos y cargas','Impuestos','Mantenimiento','Insumos','Otros'];
 const COLS=['productos','clientes','proveedores','compras','ventas','caja','gastos','mermas','config','elaboraciones','despostes'];
 const DEF_CFG={nombre:'Mi carnicería',cuit:'',direccion:'',condicion:'RI',iva:{'Vacuno':10.5,'Cerdo':10.5,'Pollo':10.5,'Embutidos':21,'Almacén':21},iibb:3,dias:26,balPref:'20',balPlu:5,balTipo:'peso',ultimoTicket:0};
@@ -1587,23 +1587,23 @@ VIEWS.reportes=()=>{
 
 VIEWS.contable=()=>{
   const m=ui.mesC,cf=cfg(),a=m+'-01',b=m+'-'+pad(daysIn(m));const ts=ticketsRange(a,b);
-  const alic={};let ventas=0;const porComp={X:[0,0],B:[0,0],A:[0,0]};
-  ts.forEach(t=>{ventas+=t.total;const pc=porComp[t.comp||'X']||(porComp[t.comp]=[0,0]);pc[0]++;pc[1]+=t.total;
+  const alic={};let ventas=0,fact=0;const porComp={X:[0,0],C:[0,0],B:[0,0],A:[0,0]};const esFact=t=>(t.comp||'X')!=='X'&&(t.fiscal||{}).estado==='ok';
+  ts.forEach(t=>{ventas+=t.total;if(esFact(t))fact+=t.total;const pc=porComp[t.comp||'X']||(porComp[t.comp]=[0,0]);pc[0]++;pc[1]+=t.total;
     (t.items||[]).forEach(it=>{const r=cf.iva[it.cat]!=null?cf.iva[it.cat]:21;const x=alic[r]||(alic[r]={total:0});x.total+=it.sub})});
   let deb=0;Object.entries(alic).forEach(([r,x])=>{x.iva=ivaDe(x.total,+r);x.neto=x.total-x.iva;deb+=x.iva});
   let cred=0;const comprasM=Object.values(S.compras).filter(c=>(c.fecha||'').startsWith(m));
   comprasM.forEach(c=>{cred+=ivaCompra(c,cf)});
-  const neto=ventas-deb,iibb=(cf.condicion==='RI'?neto:ventas)*(cf.iibb||0)/100;
-  let acum=0;const desde=ymd(new Date(toDate(b).getFullYear(),toDate(b).getMonth()-11,1));ticketsRange(desde,b).forEach(t=>acum+=t.total);
+  const neto=ventas-deb,iibb=(cf.condicion==='RI'?neto:fact)*(cf.iibb||0)/100;
+  let acum=0;const desde=ymd(new Date(toDate(b).getFullYear(),toDate(b).getMonth()-11,1));ticketsRange(desde,b).forEach(t=>{if(esFact(t))acum+=t.total});
   const ri=cf.condicion==='RI';
   return `<div class="head"><div><h1>Contable</h1><p class="sub">Resumen para tu contador. ${ri?'Responsable inscripto':'Monotributo'}.</p></div>
   <div class="actions"><div class="monthnav"><button class="btn sm" data-a="mesc" data-v="-1" aria-label="Mes anterior">‹</button><strong>${mesLabel(m)}</strong><button class="btn sm" data-a="mesc" data-v="1" aria-label="Mes siguiente">›</button></div></div></div>
-  <div class="note">La facturación electrónica con ARCA no está conectada en este prototipo: los comprobantes que emite son internos. Los importes impositivos son estimados para revisar con tu contador.</div>
+  <div class="note">Facturado = facturas electrónicas con CAE de ARCA. Los tickets sin factura no suman. Los importes impositivos son estimados para revisar con tu contador.</div>
   ${ri?`<div class="strip"><div><span class="sl">IVA débito fiscal</span><span class="sv">${money(deb)}</span><span class="ss">Incluido en tus ventas</span></div>
   <div><span class="sl">IVA crédito fiscal</span><span class="sv">${money(cred)}</span><span class="ss">De compras con factura</span></div>
   <div><span class="sl">Saldo de IVA estimado</span><span class="sv ${deb-cred>0?'neg-v':'pos-v'}">${money(deb-cred)}</span><span class="ss">${deb-cred>0?'A pagar':'A favor'}</span></div>
   <div><span class="sl">Ingresos brutos estimado</span><span class="sv">${money(iibb)}</span><span class="ss">${String(cf.iibb).replace('.',',')} % sobre ventas netas</span></div></div>`
-  :`<div class="strip"><div><span class="sl">Facturado en el mes</span><span class="sv">${money(ventas)}</span></div><div><span class="sl">Últimos 12 meses</span><span class="sv">${money(acum)}</span><span class="ss">Para controlar tu categoría</span></div><div><span class="sl">Ingresos brutos estimado</span><span class="sv">${money(iibb)}</span></div></div>`}
+  :`<div class="strip"><div><span class="sl">Facturado en el mes</span><span class="sv">${money(fact)}</span><span class="ss">${porComp.C[0]+porComp.B[0]+porComp.A[0]} facturas</span></div><div><span class="sl">Ventas sin factura</span><span class="sv">${money(ventas-fact)}</span><span class="ss">${porComp.X[0]} tickets · total vendido ${money(ventas)}</span></div><div><span class="sl">Facturado últimos 12 meses</span><span class="sv">${money(acum)}</span><span class="ss">Para controlar tu categoría</span></div><div><span class="sl">Ingresos brutos estimado</span><span class="sv">${money(iibb)}</span><span class="ss">${String(cf.iibb||0).replace('.',',')} % sobre lo facturado</span></div></div>`}
   <div class="cols" style="margin-top:18px">
    <div><h3 style="margin-top:0">Ventas por comprobante</h3><div class="tw"><table><thead><tr><th>Comprobante</th><th class="n">Cantidad</th><th class="n">Total</th></tr></thead><tbody>${Object.entries(porComp).map(([k,v])=>`<tr><td>${COMPS[k]||k}</td><td class="n">${v[0]}</td><td class="n">${money(v[1])}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td class="n">${ts.length}</td><td class="n">${money(ventas)}</td></tr></tbody></table></div></div>
    ${ri?`<div><h3 style="margin-top:0">Ventas por alícuota</h3><div class="tw"><table><thead><tr><th>Alícuota</th><th class="n">Neto</th><th class="n">IVA</th><th class="n">Total</th></tr></thead><tbody>${Object.entries(alic).sort((x,y)=>x[0]-y[0]).map(([r,x])=>`<tr><td>${String(r).replace('.',',')} %</td><td class="n">${money(x.neto)}</td><td class="n">${money(x.iva)}</td><td class="n">${money(x.total)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">Sin ventas</td></tr>'}</tbody></table></div></div>`:''}
