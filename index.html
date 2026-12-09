@@ -1189,7 +1189,7 @@ window.dibujarCartel=function(cv,o){
     // precio de oferta (derecha)
     const ps=Math.min(rh*0.5,story?104:86);ctx.font=`700 ${ps}px ${FD}`;const pTxt=fmt(it.precio),pw=ctx.measureText(pTxt).width;
     ctx.textAlign='right';ctx.textBaseline='alphabetic';ctx.fillStyle=claro?C.rojo:C.crema;const px=x+w-34;ctx.fillText(pTxt,px,ry+rh*0.58);
-    ctx.font=`500 ${Math.round(ps*0.32)}px ${FB}`;ctx.fillStyle=sutil;ctx.fillText(it.desde?(it.unidad==='u'?`llevando ${it.desde} o más`:`el kilo, llevando ${String(it.desde).replace('.',',')} kg o más`):(it.unidad==='u'?'por unidad':'el kilo'),px,ry+rh*0.58+ps*0.42);
+    ctx.font=`500 ${Math.round(ps*0.32)}px ${FB}`;ctx.fillStyle=sutil;ctx.fillText(it.desde?(it.unidad==='u'?`c/u · desde ${it.desde}`:`el kilo · desde ${String(it.desde).replace('.',',')} kg`):(it.unidad==='u'?'por unidad':'el kilo'),px,ry+rh*0.58+ps*0.42);
     // nombre (izquierda)
     const nx=x+44,nmax=w-(pw+34)-44-30;ctx.textAlign='left';ctx.fillStyle=tinta;
     const ns=ajustar(ctx,String(it.nombre).toUpperCase(),nmax,Math.min(rh*0.34,story?66:56),FD,'600');ctx.fillText(String(it.nombre).toUpperCase(),nx,ry+rh*0.47);
