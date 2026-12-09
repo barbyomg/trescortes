@@ -1171,12 +1171,12 @@ window.dibujarCartel=function(cv,o){
 
   // Etiqueta "SOLO HOY"
   const f=o.fecha||new Date(),dia=DIAS[f.getDay()]+' '+f.getDate()+'/'+(f.getMonth()+1);
-  ctx.font=`600 ${story?40:32}px ${FD}`;const et='SOLO HOY · '+dia,ew=ctx.measureText(et).width+56,eh=story?72:58;
+  ctx.font=`600 ${story?40:32}px ${FD}`;const et=o.semana?'TODA LA SEMANA · LLEVANDO CANTIDAD':'SOLO HOY · '+dia,ew=ctx.measureText(et).width+56,eh=story?72:58;
   ctx.fillStyle=C.rojo;rrect(ctx,(W-ew)/2,y,ew,eh,eh/2);ctx.fill();ctx.fillStyle=C.crema;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(et,W/2,y+eh/2+2);
   y+=eh+(story?40:26);
 
   // Título
-  ctx.fillStyle=tinta;const ts=ajustar(ctx,'OFERTAS DEL DÍA',W-2*M,story?150:118,FD,'700');ctx.textBaseline='alphabetic';ctx.fillText('OFERTAS DEL DÍA',W/2,y+ts*0.82);
+  ctx.fillStyle=tinta;const tit=o.semana?'OFERTAS DE LA SEMANA':'OFERTAS DEL DÍA',ts=ajustar(ctx,tit,W-2*M,story?150:118,FD,'700');ctx.textBaseline='alphabetic';ctx.fillText(tit,W/2,y+ts*0.82);
   y+=ts+(story?50:30);
 
   // Productos
@@ -1189,19 +1189,19 @@ window.dibujarCartel=function(cv,o){
     // precio de oferta (derecha)
     const ps=Math.min(rh*0.5,story?104:86);ctx.font=`700 ${ps}px ${FD}`;const pTxt=fmt(it.precio),pw=ctx.measureText(pTxt).width;
     ctx.textAlign='right';ctx.textBaseline='alphabetic';ctx.fillStyle=claro?C.rojo:C.crema;const px=x+w-34;ctx.fillText(pTxt,px,ry+rh*0.58);
-    ctx.font=`500 ${Math.round(ps*0.32)}px ${FB}`;ctx.fillStyle=sutil;ctx.fillText(it.unidad==='u'?'por unidad':'el kilo',px,ry+rh*0.58+ps*0.42);
+    ctx.font=`500 ${Math.round(ps*0.32)}px ${FB}`;ctx.fillStyle=sutil;ctx.fillText(it.desde?(it.unidad==='u'?`llevando ${it.desde} o más`:`el kilo, llevando ${String(it.desde).replace('.',',')} kg o más`):(it.unidad==='u'?'por unidad':'el kilo'),px,ry+rh*0.58+ps*0.42);
     // nombre (izquierda)
     const nx=x+44,nmax=w-(pw+34)-44-30;ctx.textAlign='left';ctx.fillStyle=tinta;
     const ns=ajustar(ctx,String(it.nombre).toUpperCase(),nmax,Math.min(rh*0.34,story?66:56),FD,'600');ctx.fillText(String(it.nombre).toUpperCase(),nx,ry+rh*0.47);
     // precio de lista tachado + % ahorro
-    if(it.lista&&it.lista>it.precio){const ls=Math.round(ns*0.6);ctx.font=`500 ${ls}px ${FB}`;ctx.fillStyle=sutil;const lt='Antes '+fmt(it.lista),lw2=ctx.measureText(lt).width,ly2=ry+rh*0.47+ls*1.35;ctx.fillText(lt,nx,ly2);
-      ctx.strokeStyle=sutil;ctx.lineWidth=Math.max(2,ls*0.09);ctx.beginPath();ctx.moveTo(nx+ctx.measureText('Antes ').width,ly2-ls*0.32);ctx.lineTo(nx+lw2,ly2-ls*0.32);ctx.stroke();
+    if(it.lista&&it.lista>it.precio){const ls=Math.round(ns*0.6);ctx.font=`500 ${ls}px ${FB}`;ctx.fillStyle=sutil;const lp=it.desde?'Normal ':'Antes ',lt=lp+fmt(it.lista),lw2=ctx.measureText(lt).width,ly2=ry+rh*0.47+ls*1.35;ctx.fillText(lt,nx,ly2);
+      ctx.strokeStyle=sutil;ctx.lineWidth=Math.max(2,ls*0.09);ctx.beginPath();ctx.moveTo(nx+ctx.measureText(lp).width,ly2-ls*0.32);ctx.lineTo(nx+lw2,ly2-ls*0.32);ctx.stroke();
       const pc='-'+Math.round((1-it.precio/it.lista)*100)+'%';ctx.font=`700 ${ls}px ${FD}`;const bw=ctx.measureText(pc).width+24;ctx.fillStyle=C.rojo;rrect(ctx,nx+lw2+16,ly2-ls*0.95,bw,ls*1.25,8);ctx.fill();ctx.fillStyle=C.crema;ctx.fillText(pc,nx+lw2+28,ly2-ls*0.05)}
   });
 
   // Pie
   ctx.textAlign='center';ctx.textBaseline='alphabetic';ctx.fillStyle=sutil;ctx.font=`500 ${story?34:28}px ${FB}`;
-  ctx.fillText('Válido solo por hoy o hasta agotar stock',W/2,H-pie+(story?90:64));
+  ctx.fillText(o.semana?'Válido toda la semana o hasta agotar stock':'Válido solo por hoy o hasta agotar stock',W/2,H-pie+(story?90:64));
   if(o.direccion){ctx.fillStyle=tinta;ctx.font=`600 ${story?44:36}px ${FD}`;ctx.fillText(String(o.direccion).toUpperCase(),W/2,H-pie+(story?150:112))}
   ctx.fillStyle=C.rojo;ctx.fillRect(0,H-(story?18:14),W,story?18:14);
 };
@@ -1256,8 +1256,12 @@ function ofInfo(pid,precio){const p=prod(pid);if(!p||!(+p.precio>0))return '';co
   const g=Math.round((precio/c-1)*100);return base+` · Con ${money(precio)} ganás <b>${g}% (${money(precio-c)} por kg)</b>`+sug+mv}
 function ofHoy(){const h=ymd();return prodList().filter(p=>p.activo!==false&&p.oferta&&+p.oferta.precio>0&&p.oferta.hasta===h).sort((a,b)=>a.nombre.localeCompare(b.nombre))}
 const _ofLogo={};function ofLogo(col){if(_ofLogo[col])return _ofLogo[col];_ofLogo[col]=new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(LOGO.replace(/currentColor/g,col).replace(/var\(--acc2,#A3242B\)/g,'#A3242B'))});return _ofLogo[col]}
-async function ofOpts(){try{await document.fonts.load('700 40px "TC Display"')}catch(e){}const ps=ofHoy();
-  return {items:ps.map(p=>({nombre:p.nombre,precio:+p.oferta.precio,lista:+p.precio,unidad:p.unidad})),fecha:new Date(),logo:await ofLogo(ofTema()==='negro'?'#F2EBDD':'#1B1919'),foto:ui.ofFoto||null,tema:ofTema()==='negro'?'oscuro':'crema',direccion:(d=>!d?'Junín':/jun[ií]n/i.test(d)?d:d+' · Junín')(String((cfg()||{}).direccion||((S.config||{}).negocio||{}).direccion||'').trim())}}
+/* Ofertas de la semana: los precios por cantidad ya cargados en cada corte (escala), que valen toda la semana */
+function ofSemana(){return prodList().filter(p=>p.activo!==false&&!esIns(p)&&p.escala&&+p.escala.desde>0&&+p.escala.precio>0&&+p.escala.precio<+p.precio).sort((a,b)=>{const o=x=>{const i=['Vacuno','Pollo','Cerdo'].indexOf(x.cat);return i<0?9:i};return o(a)-o(b)||a.nombre.localeCompare(b.nombre)})}
+function ofSemSel(){const x=(ui.of&&ui.of.semX)||{};return ofSemana().filter(p=>!x[p.id])}
+function ofCart(){const u=ui.of||{};const h=ofHoy().length,w=ofSemSel().length;let c=u.cart||(h?'hoy':'semana');if(c==='hoy'&&!h&&w)c='semana';if(c==='semana'&&!w&&h)c='hoy';return c}
+async function ofOpts(){try{await document.fonts.load('700 40px "TC Display"')}catch(e){}const sem=ofCart()==='semana',ps=sem?ofSemSel():ofHoy();
+  return {semana:sem,items:ps.map(p=>sem?{nombre:p.nombre,precio:+p.escala.precio,lista:+p.precio,unidad:p.unidad,desde:+p.escala.desde}:{nombre:p.nombre,precio:+p.oferta.precio,lista:+p.precio,unidad:p.unidad}),fecha:new Date(),logo:await ofLogo(ofTema()==='negro'?'#F2EBDD':'#1B1919'),foto:ui.ofFoto||null,tema:ofTema()==='negro'?'oscuro':'crema',direccion:(d=>!d?'Junín':/jun[ií]n/i.test(d)?d:d+' · Junín')(String((cfg()||{}).direccion||((S.config||{}).negocio||{}).direccion||'').trim())}}
 async function ofDibujar(){const a=$('#of-cv-s'),b=$('#of-cv-p');if(!a||!b)return;const o=await ofOpts();if(!o.items.length)return;dibujarCartel(a,{...o,formato:'story'});dibujarCartel(b,{...o,formato:'post'})}
 VIEWS.ofertas=()=>{const h=ymd(),u=ui.of||(ui.of={modo:'precio'}),lista=ofHoy();
   const opts=prodList().filter(p=>ofCatOk(p)&&p.activo!==false&&!esIns(p)&&+p.precio>0&&!(p.oferta&&p.oferta.hasta===h)).sort((a,b)=>a.nombre.localeCompare(b.nombre));
@@ -1271,7 +1275,9 @@ VIEWS.ofertas=()=>{const h=ymd(),u=ui.of||(ui.of={modo:'precio'}),lista=ofHoy();
   <p class="small" id="of-info" style="margin:10px 0 0">${u.pid?ofInfo(u.pid,u.modo!=='pct'&&u.pre?+u.pre:0):''}</p></div>
   ${lista.length?`<div class="tw"><table><thead><tr><th>Corte</th><th class="n">Antes</th><th class="n">Oferta</th><th></th></tr></thead><tbody>${lista.map(p=>`<tr><td><b>${esc(p.nombre)}</b></td><td class="n">${money(p.precio)}</td><td class="n"><b>${money(p.oferta.precio)}</b>${p.precio>p.oferta.precio?'<br><span class="small muted">-'+Math.round((1-p.oferta.precio/p.precio)*100)+'%</span>':''}</td><td style="text-align:right"><button class="btn sm" data-a="ofquitar" data-id="${p.id}" aria-label="Quitar oferta">✕</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="box"><p class="muted" style="margin:0">Todavía no hay ofertas para hoy. Elegí un corte y su precio arriba.</p></div>'}
   ${sugHtml}
-  ${lista.length?`<h3>Carteles para subir</h3><p class="muted" style="margin-top:-6px">Se arman solos con las ofertas de hoy. La historia es para estados de WhatsApp e historias de Instagram; la publicación, para el feed de Instagram.</p>
+  ${(()=>{const L=ofSemana(),x=u.semX||{};return L.length?`<h3>Ofertas de la semana</h3><p class="muted" style="margin-top:-6px">Los precios por cantidad que ya tienen cargados los cortes. Valen toda la semana y la caja los cobra sola al llegar a esos kilos. Se cambian en <a href="#precios">Precios</a>. Destildá los que no quieras en el cartel.</p>
+  <div class="tw"><table><thead><tr><th style="width:36px"></th><th>Corte</th><th class="n">Precio normal</th><th class="n">Llevando</th><th class="n">Precio por cantidad</th></tr></thead><tbody>${L.map(p=>`<tr><td><input type="checkbox" data-a="ofsemx" data-id="${p.id}" ${x[p.id]?'':'checked'} aria-label="Incluir ${esc(p.nombre)} en el cartel"></td><td><b>${esc(p.nombre)}</b><br><span class="small muted">${esc(p.cat==='Vacuno'?'Carne':p.cat||'')}</span></td><td class="n">${money(p.precio)}</td><td class="n">${p.unidad==='u'?p.escala.desde+' o más':String(p.escala.desde).replace('.',',')+' kg o más'}</td><td class="n"><b>${money(p.escala.precio)}</b><br><span class="small muted">-${Math.round((1-p.escala.precio/p.precio)*100)}%</span></td></tr>`).join('')}</tbody></table></div>`:''})()}
+  ${(lista.length||ofSemSel().length)?`<h3>Carteles para subir</h3>${lista.length&&ofSemSel().length?`<div class="chips" style="margin:-4px 0 10px">${[['hoy','Ofertas de hoy'],['semana','Ofertas de la semana']].map(z=>`<button class="chip ${ofCart()===z[0]?'on':''}" data-a="ofcart" data-v="${z[0]}">${z[1]}</button>`).join('')}</div>`:''}<p class="muted" style="margin-top:-6px">Se arman solos con las ${ofCart()==='semana'?'ofertas de la semana':'ofertas de hoy'}. La historia es para estados de WhatsApp e historias de Instagram; la publicación, para el feed de Instagram.</p>
   <div class="chips" style="margin-bottom:12px">${[['crema','Fondo crema'],['negro','Fondo negro']].map(x=>`<button class="chip ${ofTema()===x[0]?'on':''}" data-a="oftema" data-v="${x[0]}">${x[1]}</button>`).join('')}</div>
   <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start">
   <div style="flex:0 0 auto;text-align:center"><canvas id="of-cv-s" style="width:216px;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.18)"></canvas><br><button class="btn pri" style="margin-top:10px" data-a="ofbajar" data-f="story">Bajar historia</button></div>
@@ -1279,7 +1285,7 @@ VIEWS.ofertas=()=>{const h=ymd(),u=ui.of||(ui.of={modo:'precio'}),lista=ofHoy();
   <div style="flex:1;min-width:220px" class="box"><b>Foto (opcional)</b><p class="small muted">Podés sumar una foto arriba del cartel: una tirada de asado, la vidriera, la heladera.</p>
   <label class="btn" style="display:inline-flex;cursor:pointer">${ui.ofFoto?'Cambiar foto':'Elegir foto'}<input type="file" accept="image/*" id="of-foto" style="display:none"></label> ${ui.ofFoto?'<button class="btn" data-a="offotox">Quitar foto</button>':''}</div></div>`:''}`};
 async function ofBajar(fmt){const o=await ofOpts();if(!o.items.length){toast('Primero cargá alguna oferta.');return}
-  const cv=document.createElement('canvas');dibujarCartel(cv,{...o,formato:fmt});const nombre='ofertas-'+ymd()+'-'+(fmt==='story'?'historia':'publicacion')+'.png',url=cv.toDataURL('image/png');
+  const cv=document.createElement('canvas');dibujarCartel(cv,{...o,formato:fmt});const nombre=(o.semana?'ofertas-semana-':'ofertas-')+ymd()+'-'+(fmt==='story'?'historia':'publicacion')+'.png',url=cv.toDataURL('image/png');
   if(!window.AndroidPanel&&navigator.canShare){try{const b=await (await fetch(url)).blob(),f=new File([b],nombre,{type:'image/png'});if(navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e&&e.name==='AbortError')return}}
   const a=document.createElement('a');a.href=url;a.download=nombre;document.body.appendChild(a);a.click();a.remove()}
 VIEWS.cuentas=()=>{
@@ -2169,7 +2175,7 @@ const ACT={
     catch(e){el.disabled=false;el.textContent='Emitir nota de crédito y anular';toast(e.message,8000)}},
   ofgan:()=>{const v=num($('#of-gan').value);if(!(v>=0&&v<500)){toast('Poné un porcentaje válido.');return}save('config','negocio',{ofertaGanancia:v});toast('Ganancia mínima en ofertas: '+v+'% sobre el costo.');render()},
   ofcat:el=>{const u=ui.of||(ui.of={});u.cat=el.dataset.v;const p=prod(u.pid);if(p&&!ofCatOk(p)){u.pid='';u.pre=''}render()},
-  oftema:el=>{(ui.of||(ui.of={})).tema=el.dataset.v;render()},
+  oftema:el=>{(ui.of||(ui.of={})).tema=el.dataset.v;render()},ofcart:el=>{(ui.of||(ui.of={})).cart=el.dataset.v;render()},ofsemx:el=>{const u=ui.of||(ui.of={}),x=u.semX||(u.semX={});x[el.dataset.id]=!el.checked;ofDibujar()},
   ofsug:el=>{const u=ui.of||(ui.of={});u.pid=el.dataset.id;u.modo='precio';const sp=ofSugPrecio(prod(el.dataset.id));u.pre=sp||'';render();setTimeout(()=>{const i=$('#of-v');if(i){i.focus();i.scrollIntoView({block:'center'})}},60)},
   ofmodo:()=>{const u=ui.of||(ui.of={});u.pid=($('#of-pid')||{}).value||u.pid||'';u.modo=u.modo==='pct'?'precio':'pct';render()},
   ofadd:()=>{const pid=$('#of-pid').value,v=num($('#of-v').value),p=prod(pid);if(!p){toast('Elegí un corte.');return}if(!(v>0)){toast('Poné el precio o el porcentaje.');return}
