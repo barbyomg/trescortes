@@ -360,7 +360,7 @@ async function syncCounter(){
 }
 
 /* ---------- Sincronización ---------- */
-function payload(v){return {id:v.id,caja:String(caja.num),n:v.n,ts:v.ts,medio:v.medio,pagos:v.pagos||null,cliente:v.cliente||'',factura:v.factura,doc:v.doc||null,
+function payload(v){return {id:v.id,caja:String(caja.num),n:v.n,ts:v.ts,medio:v.medio,pagos:v.pagos||null,cliente:v.cliente||'',factura:v.factura,doc:v.doc||null,empleado:!!v.empleado,
   items:v.items.map(i=>{const o={pid:i.pid,cant:i.cant,precio:i.precio};if(i.imp)o.importe=i.sub;return o})}}
 /* Repara ventas que quedaron sin código de producto (falla del 01/12): busca el producto por nombre y las reenvía */
 function repararVentas(){if(!cat||!cat.productos||!Object.keys(cat.productos).length)return 0;let n=0;
@@ -501,6 +501,10 @@ function qAdd(){const pid=M.pid,p=cat.productos[pid];const v=num(M.buf);if(v<=0)
   if(cant<=0){toast('El importe es muy chico para este producto.');return}
   if(k!=null&&ui.cart[k]){Object.assign(ui.cart[k],{cant:cant,imp:imp,precio:d.precio,escala:d.esc});openCobro();return}
   ui.cart.push({pid:pid,nombre:p.nombre,unidad:p.unidad,cat:p.cat,cant:cant,precio:d.precio,imp:imp,oferta:enOferta(p)&&!d.esc,escala:d.esc});refreshTiles()}
+/* Venta a empleado: va a su cuenta, cada corte al costo + recargo (el precio lo calcula el servidor: precioEmp) */
+function empleados(){return Object.keys(cat.clientes).filter(id=>cat.clientes[id].empleado).map(id=>[id,cat.clientes[id].nombre]).sort((a,b)=>String(a[1]).localeCompare(b[1]))}
+function empPrecios(on){ui.cart.forEach(i=>{const p=cat.productos[i.pid]||{};if(on){if(!i.emp){i.precio0=i.precio;i.imp0=i.imp;i.of0=i.oferta;i.esc0=i.escala}if(+p.precioEmp>0&&+p.precioEmp<i.precio0){i.precio=+p.precioEmp;i.imp=null;i.oferta=false;i.escala=false;i.emp=true;delete i.empSin}else{if(i.emp){i.precio=i.precio0;i.imp=i.imp0;i.oferta=i.of0;i.escala=i.esc0;delete i.emp}if(!(+p.precioEmp>0))i.empSin=true}return;i.precio0=i.precio;i.imp0=i.imp;i.of0=i.oferta;i.esc0=i.escala;if(+p.precioEmp>0){i.precio=+p.precioEmp;i.imp=null;i.oferta=false;i.escala=false;i.emp=true}else i.empSin=true}
+  else{if(i.emp){i.precio=i.precio0;i.imp=i.imp0;i.oferta=i.of0;i.escala=i.esc0}delete i.emp;delete i.empSin}})}
 function itemSub(i){return i.imp!=null?i.imp:Math.round(i.cant*i.precio)}
 function handleScan(code){
   const c=cat.config.negocio||{};const pre=String(c.balPref||'20'),pl=+c.balPlu||5;
@@ -517,23 +521,25 @@ function billsFor(t){const out=[t];[1000,5000,10000,20000].forEach(u=>{const v=M
 function openCobro(){
   if(!ui.cart.length){closeModal();return}
   if(ui.fact===null)ui.fact=caja.defFact==='si'&&serverOn()?letras()[0]:'no';
+  if(ui.emp&&cat.clientes[ui.emp]){ui.medio='cc';ui.mix=null;ui.cliente=ui.emp;ui.cliNom=cat.clientes[ui.emp].nombre;ui.fact='no';empPrecios(true)}else if(ui.emp){ui.emp=null;empPrecios(false)}
   M={cobro:true};
   const t=cartTotal(),paga=num(ui.paga),cl=Object.keys(cat.clientes).map(id=>[id,cat.clientes[id]]).sort((a,b)=>String(a[1].nombre).localeCompare(b[1].nombre));
   const L=letras(),canFact=serverOn();
   let h='<div class="mh"><div><h2>Cobrar</h2></div><button class="x" data-a="close" aria-label="Cerrar">×</button></div>'+
     '<ul class="tk">'+ui.cart.map((i,k)=>'<li><div class="t" data-a="edititem" data-k="'+k+'"><b>'+esc(i.nombre)+'</b><span class="num">'+qty(i.cant,i.unidad)+' × '+money(i.precio)+'</span></div><span class="s num">'+money(itemSub(i))+'</span><button class="x" data-a="rmitem" data-k="'+k+'" aria-label="Quitar">×</button></li>').join('')+'</ul>'+
     '<div class="total"><span class="muted">Total</span><b class="num">'+money(t)+'</b></div>'+
-    '<div class="lbl" style="display:flex;justify-content:space-between;align-items:center">Forma de pago<button class="chip '+(ui.mix?'on':'')+'" data-a="mix">'+(ui.mix?'✓ ':'')+'Combinar medios</button></div><div class="grid3">'+Object.keys(MEDIOS).map(k=>'<button class="'+((ui.mix?ui.mix.some(x=>x.medio===k):ui.medio===k)?'on':'')+'" data-a="medio" data-v="'+k+'">'+icon(k,20)+MEDIOS[k]+'</button>').join('')+'</div>';
+    (empleados().length?'<div class="lbl">Venta a empleado</div><div class="chips">'+empleados().map(x=>'<button class="chip'+(ui.emp===x[0]?' on':'')+'" data-a="emppick" data-v="'+x[0]+'">'+(ui.emp===x[0]?'✓ ':'')+esc(x[1])+'</button>').join('')+'</div>'+(ui.emp?'<p class="small" style="margin:4px 0 0">Va a la cuenta de <b>'+esc((cat.clientes[ui.emp]||{}).nombre||'')+'</b>, cada corte al precio de empleado.'+(ui.cart.some(i=>i.empSin)?' <span style="color:var(--bad)">Algún corte no tiene costo cargado y va a precio normal.</span>':'')+'</p>':''):'')+
+    (ui.emp?'':'<div class="lbl" style="display:flex;justify-content:space-between;align-items:center">Forma de pago<button class="chip '+(ui.mix?'on':'')+'" data-a="mix">'+(ui.mix?'✓ ':'')+'Combinar medios</button></div><div class="grid3">'+Object.keys(MEDIOS).map(k=>'<button class="'+((ui.mix?ui.mix.some(x=>x.medio===k):ui.medio===k)?'on':'')+'" data-a="medio" data-v="'+k+'">'+icon(k,20)+MEDIOS[k]+'</button>').join('')+'</div>');
   if(ui.mix){h+=ui.mix.length?'<div class="box" style="margin-top:8px">'+ui.mix.map((x,k)=>'<div class="mixr"><span>'+MEDIOS[x.medio]+'</span><input class="mixm" data-k="'+k+'" type="number" inputmode="decimal" min="0" value="'+esc(x.monto)+'"><button class="chip" data-a="mixresto" data-k="'+k+'">Resto</button></div>').join('')+'<div class="mixst num" id="mixst">'+mixTxt(t)+'</div></div>':'<p class="small muted">Tocá los medios con los que paga y poné cuánto va en cada uno.</p>'}
-  if(ui.mix?ui.mix.some(x=>x.medio==='cc'):ui.medio==='cc'){
+  if(!ui.emp&&(ui.mix?ui.mix.some(x=>x.medio==='cc'):ui.medio==='cc')){
     if(ui.cliente&&cat.clientes[ui.cliente]&&!ui.cliNom)ui.cliNom=cat.clientes[ui.cliente].nombre;
     h+='<label class="f" style="margin-top:8px"><span>Nombre del cliente</span><input id="cli-nom" maxlength="60" placeholder="Escribí el nombre" autocomplete="off" value="'+esc(ui.cliNom||'')+'"></label><div class="chips" id="cli-sug">'+cliSugHtml()+'</div>'}
   if(!ui.mix&&ui.medio==='efectivo')h+='<div class="lbl">Paga con</div><div class="bills">'+billsFor(t).map(b=>'<button class="chip '+(paga===b?'on':'')+'" data-a="paga" data-v="'+b+'">'+(b===t?'Justo':money(b))+'</button>').join('')+'<input id="paga" type="number" inputmode="decimal" placeholder="Otro" value="'+esc(ui.paga)+'"></div><div class="vuelto num" id="vuelto">'+vueltoTxt(t,paga)+'</div>';
-  h+='<div class="lbl">Comprobante</div><div class="seg"><button class="'+(ui.fact==='no'?'on':'')+'" data-a="fact" data-v="no">Solo registrar</button>'+L.map(l=>'<button class="fac '+(ui.fact===l?'on':'')+'" data-a="fact" data-v="'+l+'" '+(canFact?'':'disabled')+'>Factura '+l+'</button>').join('')+'</div>';
+  if(!ui.emp){h+='<div class="lbl">Comprobante</div><div class="seg"><button class="'+(ui.fact==='no'?'on':'')+'" data-a="fact" data-v="no">Solo registrar</button>'+L.map(l=>'<button class="fac '+(ui.fact===l?'on':'')+'" data-a="fact" data-v="'+l+'" '+(canFact?'':'disabled')+'>Factura '+l+'</button>').join('')+'</div>';
   if(!canFact)h+='<p class="small muted">Para facturar, conectá el equipo al servidor desde Ajustes.</p>';
   else if(ui.fact==='no')h+='<p class="small muted">Queda registrada y se imprime un ticket interno. Si después te piden factura, la emitís desde Ventas.</p>';
   if(ui.fact==='A')h+='<label class="f" style="margin-top:10px"><span>CUIT del cliente</span><input id="doc" inputmode="numeric" maxlength="13" value="'+esc(ui.doc)+'" placeholder="20123456789"></label><label class="f"><span>Razón social</span><input id="docnom" value="'+esc(ui.docNom)+'"></label>';
-  if(ui.fact==='B'||ui.fact==='C')h+='<label class="f" style="margin-top:10px"><span>DNI o CUIT del cliente (opcional)</span><input id="doc" inputmode="numeric" maxlength="13" value="'+esc(ui.doc)+'"></label>';
+  if(ui.fact==='B'||ui.fact==='C')h+='<label class="f" style="margin-top:10px"><span>DNI o CUIT del cliente (opcional)</span><input id="doc" inputmode="numeric" maxlength="13" value="'+esc(ui.doc)+'"></label>';}
   h+='<div style="margin-top:14px"><button class="btn pri big" data-a="confirmar">'+(ui.fact==='no'?'Registrar':'Facturar')+' '+money(t)+'</button></div>';
   openModal(h);
 }
@@ -582,12 +588,12 @@ async function confirmar(){
   const ts=Date.now();
   const v={id:'c'+caja.num+'-'+uid(),n:seq,ts:ts,fecha:ymd(new Date(ts)),
     items:ui.cart.map(i=>({pid:i.pid,nombre:i.nombre,unidad:i.unidad,cat:i.cat,cant:r3(i.cant),precio:i.precio,sub:itemSub(i),imp:i.imp!=null,oferta:!!i.oferta,escala:!!i.escala})),
-    total:t,medio:medio,pagos:pagos||undefined,cliente:hayCC?ui.cliente:'',factura:ui.fact,
+    total:t,medio:medio,pagos:pagos||undefined,cliente:hayCC?ui.cliente:'',factura:ui.fact,empleado:!!ui.emp||undefined,
     doc:doc?{tipo:doc.length===11?'CUIT':'DNI',nro:doc,nombre:($('#docnom')||{}).value||''}:null,
     usuario:sess&&sess.user?sess.user.email:'',sync:serverOn()?'pend':'local',fiscal:{estado:ui.fact==='no'?'no':'pendiente'}};
   const paga=num(ui.paga),vuelto=ui.mix?vueltoMix:v.medio==='efectivo'&&paga>t?paga-t:0;
   ventas[v.id]=v;if(serverOn())outbox.push(v.id);saveVentas();
-  ui.cart=[];ui.paga='';ui.medio='efectivo';ui.mix=null;ui.cliente='';ui.cliNom='';ui.fact=null;ui.doc='';ui.docNom='';
+  ui.cart=[];ui.paga='';ui.medio='efectivo';ui.mix=null;ui.cliente='';ui.cliNom='';ui.fact=null;ui.doc='';ui.docNom='';ui.emp=null;
   refreshTiles();
   if(v.factura==='no'||!serverOn()){showDone(v,vuelto);if(serverOn())sync();return}
   // Facturar: enviar y pedir CAE antes de imprimir
@@ -938,6 +944,7 @@ const ACT={
       if(ui.gFact===null){toast('Elegí si tiene factura o no.');return}
       g={id:'g'+caja.num+'-'+uid(),ts:Date.now(),monto:m,desc:d,factura:ui.gFact,medio:ui.gMedio,sync:serverOn()?'pend':'local'}}
     gastos[g.id]=g;saveGastos();ui.gFact=null;ui.gMedio='caja';ui.gEmp='';ui.gFijo='';ui.gConc='';ui.gIns='';ui.gCant='';ui.gRows=null;toast((T?(ui.gTipo==='mercaderia'?'Compra a ':'Pago a ')+(g.empleado||g.propietario||g.proveedor):'Gasto')+' guardado: '+money(m)+'.');renderBody();sync()},
+  emppick:el=>{keepInputs();const id=el.dataset.v;if(ui.emp===id){ui.emp=null;empPrecios(false);ui.medio='efectivo';ui.cliente='';ui.cliNom='';ui.fact=null}else{ui.emp=id}openCobro()},
   clipick:el=>{ui.cliente=el.dataset.v;ui.cliNom=(cat.clientes[ui.cliente]||{}).nombre||'';const i=$('#cli-nom');if(i)i.value=ui.cliNom;const s=$('#cli-sug');if(s)s.innerHTML=cliSugHtml()},
   mdest:el=>{ui.mDest=el.dataset.v;document.querySelectorAll('[data-a=mdest]').forEach(b=>b.classList.toggle('on',b===el))},
   madd:()=>{ui.mRows.push({pid:'',kg:''});renderBody()},
