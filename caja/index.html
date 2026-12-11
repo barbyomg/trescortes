@@ -738,7 +738,12 @@ function saveAperturas(){const lim=ymd(new Date(Date.now()-40*864e5));Object.key
 function necesitaApertura(){if(serverOn()&&!(sess&&sess.user))return false;if(efDestino())return false;const hoy=ymd();if(aperturas[hoy])return false;
   const ini=new Date();ini.setHours(0,0,0,0);return !Object.keys(ventas).some(id=>ventas[id].ts>=ini.getTime())}
 function fondoTurno(hasta){const desde=cierres.length?cierres[cierres.length-1].hasta:0;let f=0;Object.keys(aperturas).forEach(d=>{const a=aperturas[d];if(a.ts>desde&&(!hasta||a.ts<=hasta))f+=+a.monto||0});return f}
-const espEf=c=>(+c.apertura||0)+(c.pm.efectivo||0)-(c.gastosEf||0)+(+c.efOtras||0);
+const espEf=c=>(+c.apertura||0)+(c.pm.efectivo||0)-(c.gastosEf||0)+(+c.efOtras||0)+(+c.cobrosEf||0)-(+c.pagosEf||0);
+/* Cobros de fiados y pagos en efectivo que se cargan desde el panel: entran o salen del cajón */
+let mC=null,mCTs=0,mCCarg=false;
+function pedirMovsCaja(desde,hasta){return api.rpc('movs_caja_turno',{p_desde:desde||0,p_hasta:hasta},{timeout:12000}).then(r=>r||{})}
+function cargarMovsCaja(force){if(!serverOn()||!sess||mCCarg)return;if(!force&&Date.now()-mCTs<20000)return;mCCarg=true;
+  pedirMovsCaja(turnoDesde(),Date.now()).then(r=>{mC=r;mCTs=Date.now();mCCarg=false;if(ui.view==='cierre')renderBody()}).catch(()=>{mCCarg=false;mCTs=Date.now()})}
 function aperturaHtml(){const ult=cierres[cierres.length-1];
   return '<div class="box" style="max-width:520px;margin:24px auto"><h2>Apertura de caja</h2><p class="muted">Antes de empezar a vender, contá el efectivo que hay en el cajón (el cambio con el que arrancás el día).</p>'+
     '<label class="f"><span>Efectivo en el cajón</span><input id="ap-monto" type="number" inputmode="decimal" min="0" autofocus placeholder="$ 0"></label>'+
@@ -753,12 +758,12 @@ function resumenTurno(vs){const pm={};let tot=0,fac=0,pend=0;vs.forEach(v=>{tot+
 function cierreHtml(){
   const ult=cierres[cierres.length-1],dest=efDestino();
   if(dest)return '<div class="box" style="max-width:520px;margin:24px auto"><h2>Cierre</h2><p>Esta caja depende de la <b>Caja '+esc(dest)+'</b>. El cierre y el conteo del efectivo se hacen desde la Caja '+esc(dest)+', y ahí entran también las ventas y los gastos de esta caja.</p><p class="small muted">Podés ver todas las ventas del día en la pestaña Ventas.</p></div>';
-  const vs=turno(),r=resumenTurno(vs),g=sumG(gastosTurno()),orig=efOrigenes();if(orig.length)cargarTurnoOtras();
+  const vs=turno(),r=resumenTurno(vs),g=sumG(gastosTurno()),orig=efOrigenes();if(orig.length)cargarTurnoOtras();cargarMovsCaja();const cobE=+(mC&&mC.cobrosEf)||0,pagE=+(mC&&mC.pagosEf)||0;
   const T=combinar(r,g,orig.length?tOt:null),f=fondoTurno(),nom=k=>String(k)===String(caja.num)?esc(caja.nombre||('Caja '+k)):'Caja '+esc(k);
   const porCaja=orig.length?'<div class="box"><div class="lbl" style="margin-top:0">Por caja</div>'+[String(caja.num)].concat(orig).map(k=>{const x=T.porCaja[k];return '<div class="kv"><span>'+nom(k)+(x?' · '+x.n+' tickets':'')+'</span><b class="num">'+(x?money(x.tot):(serverOn()?'Cargando…':'Sin conexión'))+'</b></div>'}).join('')+'</div>':'';
   return '<div class="stats"><div><span>Vendido en el turno</span><b class="num">'+money(T.tot)+'</b></div><div><span>Tickets</span><b>'+T.n+'</b></div><div><span>Facturado</span><b class="num">'+money(T.fac)+'</b></div><div><span>Efectivo</span><b class="num">'+money(T.pm.efectivo||0)+'</b></div></div>'+porCaja+
     '<div class="box">'+Object.keys(MEDIOS).map(k=>'<div class="kv"><span>'+MEDIOS[k]+'</span><b class="num">'+money(T.pm[k]||0)+'</b></div>').join('')+'</div>'+
-    '<div class="box">'+(f?'<div class="kv"><span>Efectivo al abrir</span><b class="num">'+money(f)+'</b></div>':'')+'<div class="kv"><span>Ventas en efectivo'+(orig.length?' (todas las cajas)':'')+'</span><b class="num">'+money(T.pm.efectivo||0)+'</b></div>'+(T.gastos?'<div class="kv"><span>Gastos del turno</span><b class="num">'+money(T.gastos)+'</b></div><div class="kv"><span>Pagados con efectivo de la caja</span><b class="num">−'+money(T.gastosEf)+'</b></div>':'')+'<div class="kv"><span><b>Efectivo que debería haber</b></span><b class="num">'+money(f+(T.pm.efectivo||0)-T.gastosEf)+'</b></div></div>'+
+    '<div class="box">'+(f?'<div class="kv"><span>Efectivo al abrir</span><b class="num">'+money(f)+'</b></div>':'')+'<div class="kv"><span>Ventas en efectivo'+(orig.length?' (todas las cajas)':'')+'</span><b class="num">'+money(T.pm.efectivo||0)+'</b></div>'+(T.gastos?'<div class="kv"><span>Gastos del turno</span><b class="num">'+money(T.gastos)+'</b></div><div class="kv"><span>Pagados con efectivo de la caja</span><b class="num">−'+money(T.gastosEf)+'</b></div>':'')+(cobE?'<div class="kv"><span>Cobros de fiados en efectivo</span><b class="num">+'+money(cobE)+'</b></div>':'')+(pagE?'<div class="kv"><span>Pagos en efectivo</span><b class="num">−'+money(pagE)+'</b></div>':'')+'<div class="kv"><span><b>Efectivo que debería haber</b></span><b class="num">'+money(f+(T.pm.efectivo||0)-T.gastosEf+cobE-pagE)+'</b></div></div>'+
     (r.pend?'<div class="note">Hay '+r.pend+' ventas sin enviar o con factura pendiente. Podés cerrar igual: se envían solas cuando haya conexión.</div>':'')+
     '<div class="box"><label class="f"><span>Efectivo contado en el cajón (opcional)</span><input id="contado" type="number" inputmode="decimal"></label>'+
     '<button class="btn pri big" data-a="cerrar" '+(T.n?'':'disabled')+'>'+(orig.length?'Cerrar turno de todas las cajas e imprimir':'Cerrar turno e imprimir')+'</button></div>'+
@@ -772,9 +777,11 @@ async function cerrarTurno(){
   const g=sumG(gastosTurno());
   let ot=null;if(orig.length&&serverOn()&&sess){try{ot=await pedirTurnoOtras(desdeT,hasta)}catch(e){ot=tOt}}
   const T=combinar(r,g,ot);if(!T.n)return;
+  let mv=null;if(serverOn()&&sess){try{mv=await pedirMovsCaja(desdeT,hasta)}catch(e){mv=mC}}
   const c={id:'z'+caja.num+'-'+uid(),caja:String(caja.num),nombre:caja.nombre,desde:r.desde||desdeT,hasta:hasta,n:T.n,tot:T.tot,fac:T.fac,pm:T.pm,contado:cont,gastos:T.gastos,gastosEf:T.gastosEf,apertura:fondoTurno(),usuario:sess&&sess.user?sess.user.email:'',desdeN:vs.length?vs[0].n:null,hastaN:vs.length?vs[vs.length-1].n:null};
   if(orig.length){c.porCaja=T.porCaja;if(!ot)c.faltanOtras=true}
-  tOt=null;tOtTs=0;
+  if(mv){c.cobrosEf=+mv.cobrosEf||0;c.pagosEf=+mv.pagosEf||0}
+  tOt=null;tOtTs=0;mC=null;mCTs=0;
   cierres.push(c);if(cierres.length>60)cierres=cierres.slice(-60);LS.set('cierres',cierres);
   if(serverOn()&&sess){api.rpc('registrar_cierre',{p_cierre:c}).catch(()=>{c.pendiente=true;LS.set('cierres',cierres)})}
   if(POS)posPrint(cierreJob(c));
@@ -790,6 +797,7 @@ function autoCierre(){if(efDestino())return;let hechos=0;
     const desdeT=turnoDesde();
     cierres.push(c);if(cierres.length>60)cierres=cierres.slice(-60);LS.set('cierres',cierres);hechos++;
     if(serverOn()&&sess){(async()=>{if(efOrigenes().length){try{const ot=await pedirTurnoOtras(desdeT,c.hasta);const T=combinar({n:c.n,tot:c.tot,fac:c.fac,pm:c.pm},{t:c.gastos||0,ef:c.gastosEf||0},ot);Object.assign(c,{n:T.n,tot:T.tot,fac:T.fac,pm:T.pm,gastos:T.gastos,gastosEf:T.gastosEf,porCaja:T.porCaja});LS.set('cierres',cierres)}catch(e){c.faltanOtras=true}}
+      try{const mv=await pedirMovsCaja(desdeT,c.hasta);c.cobrosEf=+mv.cobrosEf||0;c.pagosEf=+mv.pagosEf||0;LS.set('cierres',cierres)}catch(e){}
       api.rpc('registrar_cierre',{p_cierre:c}).catch(()=>{c.pendiente=true;LS.set('cierres',cierres)})})()}}
   if(hechos){if(ui.view==='cierre')renderBody();toast(hechos===1?'Se cerró solo el turno del día anterior.':'Se cerraron solos '+hechos+' días anteriores.',4000)}}
 function reenviarCierres(){if(!serverOn()||!sess)return;cierres.filter(c=>c.pendiente).forEach(c=>api.rpc('registrar_cierre',{p_cierre:c}).then(()=>{delete c.pendiente;LS.set('cierres',cierres)}).catch(()=>{}))}
@@ -856,7 +864,7 @@ function cierreJob(c){const j=jb();j.text('Cierre de turno',{a:'c',b:1,s:2});j.t
   j.lr('Desde',fdc(ymd(new Date(c.desde)))+' '+hhmm(c.desde));j.lr('Hasta',fdc(ymd(new Date(c.hasta)))+' '+hhmm(c.hasta));j.lr('Tickets',c.porCaja||c.desdeN==null?String(c.n):c.n+' ('+c.desdeN+' al '+c.hastaN+')');j.hr();
   Object.keys(MEDIOS).forEach(k=>{if(c.pm[k])j.lr(MEDIOS[k],money(c.pm[k]))});j.hr();
   if(c.porCaja){Object.keys(c.porCaja).sort().forEach(k=>j.lr('Caja '+k+' ('+c.porCaja[k].n+')',money(c.porCaja[k].tot)));j.hr()}j.lr('TOTAL',money(c.tot),{b:1});j.lr('Facturado',money(c.fac));j.lr('Solo registrado',money(c.tot-c.fac));
-  j.hr();if(c.apertura)j.lr('Efectivo al abrir',money(c.apertura));j.lr('Ventas en efectivo',money(c.pm.efectivo||0));if(c.gastos){j.lr('Gastos del turno',money(c.gastos));j.lr('Gastos con efectivo',money(c.gastosEf||0))}j.lr('Efectivo esperado',money(espEf(c)),{b:1});
+  j.hr();if(c.apertura)j.lr('Efectivo al abrir',money(c.apertura));j.lr('Ventas en efectivo',money(c.pm.efectivo||0));if(c.gastos){j.lr('Gastos del turno',money(c.gastos));j.lr('Gastos con efectivo',money(c.gastosEf||0))}if(c.cobrosEf)j.lr('Cobros de fiados',money(c.cobrosEf));if(c.pagosEf)j.lr('Pagos en efectivo',money(c.pagosEf));j.lr('Efectivo esperado',money(espEf(c)),{b:1});
   if(c.contado!=null){j.lr('Efectivo contado',money(c.contado));j.lr('Diferencia',money(c.contado-espEf(c)))}
   if(c.usuario)j.text('Cajero: '+c.usuario);j.feed(3);return {lines:j.L,title:'Cierre'}}
 function testJob(nombre){const j=jb();j.logo();j.text('Prueba de impresora',{a:'c',b:1,s:2});j.text(caja.nombre,{a:'c'});j.hr();j.text('Método: '+nombre);

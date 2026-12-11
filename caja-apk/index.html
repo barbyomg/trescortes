@@ -1,5 +1,5 @@
 <!doctype html>
-<!--caja-apk:20261210-1325-->
+<!--caja-apk:20261210-2107-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -1048,7 +1048,18 @@ function fondoTurno(hasta) {
     a.ts > desde && (!hasta || a.ts <= hasta) && (f += +a.monto || 0);
   }), f;
 }
-const espEf = (c) => (+c.apertura || 0) + (c.pm.efectivo || 0) - (c.gastosEf || 0) + (+c.efOtras || 0);
+const espEf = (c) => (+c.apertura || 0) + (c.pm.efectivo || 0) - (c.gastosEf || 0) + (+c.efOtras || 0) + (+c.cobrosEf || 0) - (+c.pagosEf || 0);
+let mC = null, mCTs = 0, mCCarg = !1;
+function pedirMovsCaja(desde, hasta) {
+  return api.rpc("movs_caja_turno", { p_desde: desde || 0, p_hasta: hasta }, { timeout: 12e3 }).then((r) => r || {});
+}
+function cargarMovsCaja(force) {
+  !serverOn() || !sess || mCCarg || !force && Date.now() - mCTs < 2e4 || (mCCarg = !0, pedirMovsCaja(turnoDesde(), Date.now()).then((r) => {
+    mC = r, mCTs = Date.now(), mCCarg = !1, ui.view === "cierre" && renderBody();
+  }).catch(() => {
+    mCCarg = !1, mCTs = Date.now();
+  }));
+}
 function aperturaHtml() {
   const ult = cierres[cierres.length - 1];
   return '<div class="box" style="max-width:520px;margin:24px auto"><h2>Apertura de caja</h2><p class="muted">Antes de empezar a vender, cont\xE1 el efectivo que hay en el caj\xF3n (el cambio con el que arranc\xE1s el d\xEDa).</p><label class="f"><span>Efectivo en el caj\xF3n</span><input id="ap-monto" type="number" inputmode="decimal" min="0" autofocus placeholder="$ 0"></label>' + (ult && ult.contado != null ? '<p class="small muted">\xDAltimo conteo al cerrar: ' + money(ult.contado) + "</p>" : "") + '<button class="btn pri big" data-a="abrir">Abrir caja</button><p class="small muted" style="margin-top:10px">Si no hay nada, pon\xE9 0. Hasta cargar este conteo no se pueden registrar ventas ni gastos.</p></div>';
@@ -1092,12 +1103,12 @@ function cierreHtml() {
   const ult = cierres[cierres.length - 1], dest = efDestino();
   if (dest) return '<div class="box" style="max-width:520px;margin:24px auto"><h2>Cierre</h2><p>Esta caja depende de la <b>Caja ' + esc(dest) + "</b>. El cierre y el conteo del efectivo se hacen desde la Caja " + esc(dest) + ', y ah\xED entran tambi\xE9n las ventas y los gastos de esta caja.</p><p class="small muted">Pod\xE9s ver todas las ventas del d\xEDa en la pesta\xF1a Ventas.</p></div>';
   const vs = turno(), r = resumenTurno(vs), g = sumG(gastosTurno()), orig = efOrigenes();
-  orig.length && cargarTurnoOtras();
-  const T = combinar(r, g, orig.length ? tOt : null), f = fondoTurno(), nom = (k) => String(k) === String(caja.num) ? esc(caja.nombre || "Caja " + k) : "Caja " + esc(k), porCaja = orig.length ? '<div class="box"><div class="lbl" style="margin-top:0">Por caja</div>' + [String(caja.num)].concat(orig).map((k) => {
+  orig.length && cargarTurnoOtras(), cargarMovsCaja();
+  const cobE = +(mC && mC.cobrosEf) || 0, pagE = +(mC && mC.pagosEf) || 0, T = combinar(r, g, orig.length ? tOt : null), f = fondoTurno(), nom = (k) => String(k) === String(caja.num) ? esc(caja.nombre || "Caja " + k) : "Caja " + esc(k), porCaja = orig.length ? '<div class="box"><div class="lbl" style="margin-top:0">Por caja</div>' + [String(caja.num)].concat(orig).map((k) => {
     const x = T.porCaja[k];
     return '<div class="kv"><span>' + nom(k) + (x ? " \xB7 " + x.n + " tickets" : "") + '</span><b class="num">' + (x ? money(x.tot) : serverOn() ? "Cargando\u2026" : "Sin conexi\xF3n") + "</b></div>";
   }).join("") + "</div>" : "";
-  return '<div class="stats"><div><span>Vendido en el turno</span><b class="num">' + money(T.tot) + "</b></div><div><span>Tickets</span><b>" + T.n + '</b></div><div><span>Facturado</span><b class="num">' + money(T.fac) + '</b></div><div><span>Efectivo</span><b class="num">' + money(T.pm.efectivo || 0) + "</b></div></div>" + porCaja + '<div class="box">' + Object.keys(MEDIOS).map((k) => '<div class="kv"><span>' + MEDIOS[k] + '</span><b class="num">' + money(T.pm[k] || 0) + "</b></div>").join("") + '</div><div class="box">' + (f ? '<div class="kv"><span>Efectivo al abrir</span><b class="num">' + money(f) + "</b></div>" : "") + '<div class="kv"><span>Ventas en efectivo' + (orig.length ? " (todas las cajas)" : "") + '</span><b class="num">' + money(T.pm.efectivo || 0) + "</b></div>" + (T.gastos ? '<div class="kv"><span>Gastos del turno</span><b class="num">' + money(T.gastos) + '</b></div><div class="kv"><span>Pagados con efectivo de la caja</span><b class="num">\u2212' + money(T.gastosEf) + "</b></div>" : "") + '<div class="kv"><span><b>Efectivo que deber\xEDa haber</b></span><b class="num">' + money(f + (T.pm.efectivo || 0) - T.gastosEf) + "</b></div></div>" + (r.pend ? '<div class="note">Hay ' + r.pend + " ventas sin enviar o con factura pendiente. Pod\xE9s cerrar igual: se env\xEDan solas cuando haya conexi\xF3n.</div>" : "") + '<div class="box"><label class="f"><span>Efectivo contado en el caj\xF3n (opcional)</span><input id="contado" type="number" inputmode="decimal"></label><button class="btn pri big" data-a="cerrar" ' + (T.n ? "" : "disabled") + ">" + (orig.length ? "Cerrar turno de todas las cajas e imprimir" : "Cerrar turno e imprimir") + '</button></div><p class="small muted">A las 00:00 el turno se cierra solo con las ventas del d\xEDa (no hace falta hacerlo a mano). Si el equipo estaba apagado, se cierra al prenderlo.</p>' + (ult ? '<p class="small muted">\xDAltimo cierre' + (ult.auto ? " (autom\xE1tico)" : "") + ": " + fdc(ymd(new Date(ult.hasta))) + " " + hhmm(ult.hasta) + ", " + money(ult.tot) + '. <button class="btn ghost sm" data-a="reimpcierre">Reimprimir</button></p>' : "");
+  return '<div class="stats"><div><span>Vendido en el turno</span><b class="num">' + money(T.tot) + "</b></div><div><span>Tickets</span><b>" + T.n + '</b></div><div><span>Facturado</span><b class="num">' + money(T.fac) + '</b></div><div><span>Efectivo</span><b class="num">' + money(T.pm.efectivo || 0) + "</b></div></div>" + porCaja + '<div class="box">' + Object.keys(MEDIOS).map((k) => '<div class="kv"><span>' + MEDIOS[k] + '</span><b class="num">' + money(T.pm[k] || 0) + "</b></div>").join("") + '</div><div class="box">' + (f ? '<div class="kv"><span>Efectivo al abrir</span><b class="num">' + money(f) + "</b></div>" : "") + '<div class="kv"><span>Ventas en efectivo' + (orig.length ? " (todas las cajas)" : "") + '</span><b class="num">' + money(T.pm.efectivo || 0) + "</b></div>" + (T.gastos ? '<div class="kv"><span>Gastos del turno</span><b class="num">' + money(T.gastos) + '</b></div><div class="kv"><span>Pagados con efectivo de la caja</span><b class="num">\u2212' + money(T.gastosEf) + "</b></div>" : "") + (cobE ? '<div class="kv"><span>Cobros de fiados en efectivo</span><b class="num">+' + money(cobE) + "</b></div>" : "") + (pagE ? '<div class="kv"><span>Pagos en efectivo</span><b class="num">\u2212' + money(pagE) + "</b></div>" : "") + '<div class="kv"><span><b>Efectivo que deber\xEDa haber</b></span><b class="num">' + money(f + (T.pm.efectivo || 0) - T.gastosEf + cobE - pagE) + "</b></div></div>" + (r.pend ? '<div class="note">Hay ' + r.pend + " ventas sin enviar o con factura pendiente. Pod\xE9s cerrar igual: se env\xEDan solas cuando haya conexi\xF3n.</div>" : "") + '<div class="box"><label class="f"><span>Efectivo contado en el caj\xF3n (opcional)</span><input id="contado" type="number" inputmode="decimal"></label><button class="btn pri big" data-a="cerrar" ' + (T.n ? "" : "disabled") + ">" + (orig.length ? "Cerrar turno de todas las cajas e imprimir" : "Cerrar turno e imprimir") + '</button></div><p class="small muted">A las 00:00 el turno se cierra solo con las ventas del d\xEDa (no hace falta hacerlo a mano). Si el equipo estaba apagado, se cierra al prenderlo.</p>' + (ult ? '<p class="small muted">\xDAltimo cierre' + (ult.auto ? " (autom\xE1tico)" : "") + ": " + fdc(ymd(new Date(ult.hasta))) + " " + hhmm(ult.hasta) + ", " + money(ult.tot) + '. <button class="btn ghost sm" data-a="reimpcierre">Reimprimir</button></p>' : "");
 }
 async function cerrarTurno() {
   if (efDestino()) return;
@@ -1111,8 +1122,15 @@ async function cerrarTurno() {
     }
   const T = combinar(r, g, ot);
   if (!T.n) return;
+  let mv = null;
+  if (serverOn() && sess)
+    try {
+      mv = await pedirMovsCaja(desdeT, hasta);
+    } catch (e) {
+      mv = mC;
+    }
   const c = { id: "z" + caja.num + "-" + uid(), caja: String(caja.num), nombre: caja.nombre, desde: r.desde || desdeT, hasta, n: T.n, tot: T.tot, fac: T.fac, pm: T.pm, contado: cont, gastos: T.gastos, gastosEf: T.gastosEf, apertura: fondoTurno(), usuario: sess && sess.user ? sess.user.email : "", desdeN: vs.length ? vs[0].n : null, hastaN: vs.length ? vs[vs.length - 1].n : null };
-  orig.length && (c.porCaja = T.porCaja, ot || (c.faltanOtras = !0)), tOt = null, tOtTs = 0, cierres.push(c), cierres.length > 60 && (cierres = cierres.slice(-60)), LS.set("cierres", cierres), serverOn() && sess && api.rpc("registrar_cierre", { p_cierre: c }).catch(() => {
+  orig.length && (c.porCaja = T.porCaja, ot || (c.faltanOtras = !0)), mv && (c.cobrosEf = +mv.cobrosEf || 0, c.pagosEf = +mv.pagosEf || 0), tOt = null, tOtTs = 0, mC = null, mCTs = 0, cierres.push(c), cierres.length > 60 && (cierres = cierres.slice(-60)), LS.set("cierres", cierres), serverOn() && sess && api.rpc("registrar_cierre", { p_cierre: c }).catch(() => {
     c.pendiente = !0, LS.set("cierres", cierres);
   }), POS && posPrint(cierreJob(c)), toast("Turno cerrado."), renderBody();
 }
@@ -1137,6 +1155,11 @@ function autoCierre() {
         } catch (e) {
           c.faltanOtras = !0;
         }
+      try {
+        const mv = await pedirMovsCaja(desdeT, c.hasta);
+        c.cobrosEf = +mv.cobrosEf || 0, c.pagosEf = +mv.pagosEf || 0, LS.set("cierres", cierres);
+      } catch (e) {
+      }
       api.rpc("registrar_cierre", { p_cierre: c }).catch(() => {
         c.pendiente = !0, LS.set("cierres", cierres);
       });
@@ -1267,7 +1290,7 @@ function cierreJob(c) {
   const j = jb();
   return j.text("Cierre de turno", { a: "c", b: 1, s: 2 }), j.text(c.nombre, { a: "c" }), j.hr(), j.lr("Desde", fdc(ymd(new Date(c.desde))) + " " + hhmm(c.desde)), j.lr("Hasta", fdc(ymd(new Date(c.hasta))) + " " + hhmm(c.hasta)), j.lr("Tickets", c.porCaja || c.desdeN == null ? String(c.n) : c.n + " (" + c.desdeN + " al " + c.hastaN + ")"), j.hr(), Object.keys(MEDIOS).forEach((k) => {
     c.pm[k] && j.lr(MEDIOS[k], money(c.pm[k]));
-  }), j.hr(), c.porCaja && (Object.keys(c.porCaja).sort().forEach((k) => j.lr("Caja " + k + " (" + c.porCaja[k].n + ")", money(c.porCaja[k].tot))), j.hr()), j.lr("TOTAL", money(c.tot), { b: 1 }), j.lr("Facturado", money(c.fac)), j.lr("Solo registrado", money(c.tot - c.fac)), j.hr(), c.apertura && j.lr("Efectivo al abrir", money(c.apertura)), j.lr("Ventas en efectivo", money(c.pm.efectivo || 0)), c.gastos && (j.lr("Gastos del turno", money(c.gastos)), j.lr("Gastos con efectivo", money(c.gastosEf || 0))), j.lr("Efectivo esperado", money(espEf(c)), { b: 1 }), c.contado != null && (j.lr("Efectivo contado", money(c.contado)), j.lr("Diferencia", money(c.contado - espEf(c)))), c.usuario && j.text("Cajero: " + c.usuario), j.feed(3), { lines: j.L, title: "Cierre" };
+  }), j.hr(), c.porCaja && (Object.keys(c.porCaja).sort().forEach((k) => j.lr("Caja " + k + " (" + c.porCaja[k].n + ")", money(c.porCaja[k].tot))), j.hr()), j.lr("TOTAL", money(c.tot), { b: 1 }), j.lr("Facturado", money(c.fac)), j.lr("Solo registrado", money(c.tot - c.fac)), j.hr(), c.apertura && j.lr("Efectivo al abrir", money(c.apertura)), j.lr("Ventas en efectivo", money(c.pm.efectivo || 0)), c.gastos && (j.lr("Gastos del turno", money(c.gastos)), j.lr("Gastos con efectivo", money(c.gastosEf || 0))), c.cobrosEf && j.lr("Cobros de fiados", money(c.cobrosEf)), c.pagosEf && j.lr("Pagos en efectivo", money(c.pagosEf)), j.lr("Efectivo esperado", money(espEf(c)), { b: 1 }), c.contado != null && (j.lr("Efectivo contado", money(c.contado)), j.lr("Diferencia", money(c.contado - espEf(c)))), c.usuario && j.text("Cajero: " + c.usuario), j.feed(3), { lines: j.L, title: "Cierre" };
 }
 function testJob(nombre) {
   const j = jb();
