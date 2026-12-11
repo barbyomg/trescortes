@@ -939,7 +939,7 @@ function mermaPorCorte(dias){const a=ymd(new Date(Date.now()-dias*864e5)),b=ymd(
   return Object.entries(m).map(([pid,x])=>({...x,pid,p:prod(pid)})).filter(x=>x.p&&Math.abs(x.mer)>0.0005).sort((a,b)=>b.merC-a.merC)}
 /* Cierres de caja del facturador: apertura, efectivo esperado, contado y diferencia */
 const ciDia=c=>c.dia||ymd(new Date(c.hasta));
-const ciEsp=c=>(+c.apertura||0)+((c.pm||{}).efectivo||0)-(+c.gastosEf||0)+(+c.efOtras||0)+(+c.cobrosEf||0)-(+c.pagosEf||0);
+const ciEsp=c=>(+c.apertura||0)+((c.pm||{}).efectivo||0)-(+c.gastosEf||0)+(+c.efOtras||0)+(+c.cobrosEf||0);
 const ciDif=c=>c.contado==null?null:Math.round(c.contado-ciEsp(c));
 const ciQuien=c=>c.auto?'Automático':String(c.usuario||'—').split('@')[0];
 function ciDifHtml(d,c){if(c&&c.efEn)return `<span class="b neu">Se cuenta en Caja ${esc(c.efEn)}</span>`;return d==null?'<span class="b neu">Sin contar</span>':d===0?'<span class="b ok">Justo</span>':d<0?`<span class="b bad">Falta ${money(-d)}</span>`:`<span class="b ok">Sobra ${money(d)}</span>`}

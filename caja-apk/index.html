@@ -1,5 +1,5 @@
 <!doctype html>
-<!--caja-apk:20261210-2107-->
+<!--caja-apk:20261211-1942-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -1048,7 +1048,7 @@ function fondoTurno(hasta) {
     a.ts > desde && (!hasta || a.ts <= hasta) && (f += +a.monto || 0);
   }), f;
 }
-const espEf = (c) => (+c.apertura || 0) + (c.pm.efectivo || 0) - (c.gastosEf || 0) + (+c.efOtras || 0) + (+c.cobrosEf || 0) - (+c.pagosEf || 0);
+const espEf = (c) => (+c.apertura || 0) + (c.pm.efectivo || 0) - (c.gastosEf || 0) + (+c.efOtras || 0) + (+c.cobrosEf || 0);
 let mC = null, mCTs = 0, mCCarg = !1;
 function pedirMovsCaja(desde, hasta) {
   return api.rpc("movs_caja_turno", { p_desde: desde || 0, p_hasta: hasta }, { timeout: 12e3 }).then((r) => r || {});
@@ -1104,7 +1104,7 @@ function cierreHtml() {
   if (dest) return '<div class="box" style="max-width:520px;margin:24px auto"><h2>Cierre</h2><p>Esta caja depende de la <b>Caja ' + esc(dest) + "</b>. El cierre y el conteo del efectivo se hacen desde la Caja " + esc(dest) + ', y ah\xED entran tambi\xE9n las ventas y los gastos de esta caja.</p><p class="small muted">Pod\xE9s ver todas las ventas del d\xEDa en la pesta\xF1a Ventas.</p></div>';
   const vs = turno(), r = resumenTurno(vs), g = sumG(gastosTurno()), orig = efOrigenes();
   orig.length && cargarTurnoOtras(), cargarMovsCaja();
-  const cobE = +(mC && mC.cobrosEf) || 0, pagE = +(mC && mC.pagosEf) || 0, T = combinar(r, g, orig.length ? tOt : null), f = fondoTurno(), nom = (k) => String(k) === String(caja.num) ? esc(caja.nombre || "Caja " + k) : "Caja " + esc(k), porCaja = orig.length ? '<div class="box"><div class="lbl" style="margin-top:0">Por caja</div>' + [String(caja.num)].concat(orig).map((k) => {
+  const cobE = +(mC && mC.cobrosEf) || 0, pagE = 0, T = combinar(r, g, orig.length ? tOt : null), f = fondoTurno(), nom = (k) => String(k) === String(caja.num) ? esc(caja.nombre || "Caja " + k) : "Caja " + esc(k), porCaja = orig.length ? '<div class="box"><div class="lbl" style="margin-top:0">Por caja</div>' + [String(caja.num)].concat(orig).map((k) => {
     const x = T.porCaja[k];
     return '<div class="kv"><span>' + nom(k) + (x ? " \xB7 " + x.n + " tickets" : "") + '</span><b class="num">' + (x ? money(x.tot) : serverOn() ? "Cargando\u2026" : "Sin conexi\xF3n") + "</b></div>";
   }).join("") + "</div>" : "";
@@ -1130,7 +1130,7 @@ async function cerrarTurno() {
       mv = mC;
     }
   const c = { id: "z" + caja.num + "-" + uid(), caja: String(caja.num), nombre: caja.nombre, desde: r.desde || desdeT, hasta, n: T.n, tot: T.tot, fac: T.fac, pm: T.pm, contado: cont, gastos: T.gastos, gastosEf: T.gastosEf, apertura: fondoTurno(), usuario: sess && sess.user ? sess.user.email : "", desdeN: vs.length ? vs[0].n : null, hastaN: vs.length ? vs[vs.length - 1].n : null };
-  orig.length && (c.porCaja = T.porCaja, ot || (c.faltanOtras = !0)), mv && (c.cobrosEf = +mv.cobrosEf || 0, c.pagosEf = +mv.pagosEf || 0), tOt = null, tOtTs = 0, mC = null, mCTs = 0, cierres.push(c), cierres.length > 60 && (cierres = cierres.slice(-60)), LS.set("cierres", cierres), serverOn() && sess && api.rpc("registrar_cierre", { p_cierre: c }).catch(() => {
+  orig.length && (c.porCaja = T.porCaja, ot || (c.faltanOtras = !0)), mv && (c.cobrosEf = +mv.cobrosEf || 0), tOt = null, tOtTs = 0, mC = null, mCTs = 0, cierres.push(c), cierres.length > 60 && (cierres = cierres.slice(-60)), LS.set("cierres", cierres), serverOn() && sess && api.rpc("registrar_cierre", { p_cierre: c }).catch(() => {
     c.pendiente = !0, LS.set("cierres", cierres);
   }), POS && posPrint(cierreJob(c)), toast("Turno cerrado."), renderBody();
 }
@@ -1157,7 +1157,7 @@ function autoCierre() {
         }
       try {
         const mv = await pedirMovsCaja(desdeT, c.hasta);
-        c.cobrosEf = +mv.cobrosEf || 0, c.pagosEf = +mv.pagosEf || 0, LS.set("cierres", cierres);
+        c.cobrosEf = +mv.cobrosEf || 0, LS.set("cierres", cierres);
       } catch (e) {
       }
       api.rpc("registrar_cierre", { p_cierre: c }).catch(() => {
