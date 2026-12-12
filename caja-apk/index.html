@@ -1,5 +1,5 @@
 <!doctype html>
-<!--caja-apk:20261212-1241-->
+<!--caja-apk:20261212-1247-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -201,6 +201,7 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600;padding:8px 0
 #printjob{display:none}
 #printjob .plogo svg{height:100%;width:auto}#printjob .plogo{--acc2:#000}
 @media print{body.pjob>*{display:none!important}body.pjob #printjob{display:block!important;font:13px/1.35 monospace;white-space:pre;color:#000}}
+.cbrows{display:flex;flex-direction:column;gap:10px;margin:12px 0}.cbr{display:grid;grid-template-columns:1fr 110px 120px;gap:8px;align-items:end;padding:10px 0;border-bottom:1px dashed var(--line)}.cbn{display:flex;flex-direction:column;gap:2px;align-self:center}.cbf{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}.cbf input{font-size:20px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);width:100%;box-sizing:border-box;text-align:right;font-family:var(--fd)}.cbtot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;margin:6px 0 14px}.cbtot b{font-size:30px;color:var(--accent)}@media(max-width:480px){.cbr{grid-template-columns:1fr 1fr}.cbn{grid-column:1/-1}}
 </style>
 <style>.cartbar{padding-bottom:calc(10px + env(safe-area-inset-bottom))}main{padding-bottom:calc(100px + env(safe-area-inset-bottom))}.md{padding-bottom:calc(18px + env(safe-area-inset-bottom))}.toast{bottom:calc(92px + env(safe-area-inset-bottom))}</style></head>
 <body>
@@ -672,6 +673,55 @@ function tilesHtml() {
   });
   const ps = prodList().filter((p) => (ui.cat === "Todos" || ui.cat === "Ofertas" && enOferta(p) || p.cat === ui.cat || ui.cat === "Otros" && catIdx(p.cat) === 999) && (!q || norm(p.nombre).indexOf(q) >= 0 || String(p.plu || "") === q));
   return ps.length ? ps.map((p) => '<button class="tag ' + (inc[p.id] ? "in" : "") + (enOferta(p) ? " of" : "") + '" data-a="pick" data-id="' + p.id + '">' + (inc[p.id] ? '<span class="incart">' + qty(inc[p.id], p.unidad) + "</span>" : "") + '<span class="tag-n">' + esc(p.nombre) + "</span>" + (enOferta(p) ? '<span class="tag-of">Oferta <s>' + money(p.precio) + "</s></span>" : "") + (escala(p) ? '<span class="tag-esc">' + escTxt(p) + "</span>" : "") + '<span class="tag-p">' + money(precioEf(p)) + "<small>" + (p.unidad === "u" ? "c/u" : "kg") + "</small></span></button>").join("") : '<div class="empty" style="width:100%">Nada coincide con la b\xFAsqueda.</div>';
+}
+function openCombo(id) {
+  const c = combosCaja().find((x) => x.id === id);
+  if (!c) return;
+  const rows = c.items.map((i) => {
+    const p = cat.productos[i.pid], kg = r3(+i.kg || 0), imp = Math.round(+i.importe || 0);
+    return p && kg > 0 && imp > 0 ? { pid: i.pid, nombre: p.nombre, kg0: kg, imp0: imp, ppk: imp / kg, kg: String(kg).replace(".", ","), imp: String(imp) } : null;
+  }).filter(Boolean);
+  rows.length && (M = { combo: c.id, rows }, openModal('<div class="mh"><div><h2>' + esc(c.nombre) + '</h2><span class="muted small">Carg\xE1 el peso real de cada corte (o el importe). Si pesa de m\xE1s, se cobra al precio del combo.</span></div><button class="x" data-a="close" aria-label="Cerrar">\xD7</button></div><div class="cbrows">' + rows.map((r, k) => '<div class="cbr"><div class="cbn"><b>' + esc(r.nombre) + '</b><span class="muted small">Combo: ' + fkg(r.kg0) + " \xB7 " + money(Math.round(r.ppk)) + ' el kg</span></div><label class="cbf"><span>Peso (kg)</span><input class="cbkg" data-k="' + k + '" type="text" inputmode="decimal" value="' + esc(r.kg) + '"></label><label class="cbf"><span>Importe</span><input class="cbimp" data-k="' + k + '" type="text" inputmode="numeric" value="' + esc(r.imp) + '"></label></div>').join("") + '</div><div class="cbtot" id="cbtot"></div><button class="btn pri big" data-a="cbok">Agregar al ticket</button>'), cbDraw());
+}
+function cbDraw() {
+  const t = $("#cbtot");
+  if (!t || !M.rows) return;
+  const base = M.rows.reduce((s, r) => s + r.imp0, 0), tot = M.rows.reduce((s, r) => s + Math.round(num(r.imp)), 0), d = tot - base;
+  t.innerHTML = '<span>Total del combo</span><b class="num">' + money(tot) + "</b>" + (d ? '<span class="muted small" style="width:100%;text-align:right">' + (d > 0 ? "+ " : "\u2212 ") + money(Math.abs(d)) + (d > 0 ? " por peso de m\xE1s" : " por peso de menos") + " (base " + money(base) + ")</span>" : "");
+}
+function cbIn(e) {
+  const t = e.target, k = +t.dataset.k, r = M.rows && M.rows[k];
+  if (r) {
+    if (t.classList.contains("cbkg")) {
+      r.kg = t.value;
+      const kg = num(t.value);
+      r.imp = kg > 0 ? String(Math.round(kg * r.ppk)) : "";
+      const o = document.querySelector('.cbimp[data-k="' + k + '"]');
+      o && (o.value = r.imp);
+    } else {
+      r.imp = t.value.replace(/[^0-9]/g, "");
+      const v = num(r.imp);
+      r.kg = v > 0 ? String(r3(v / r.ppk)).replace(".", ",") : "";
+      const o = document.querySelector('.cbkg[data-k="' + k + '"]');
+      o && (o.value = r.kg);
+    }
+    cbDraw();
+  }
+}
+function cbOk() {
+  const c = combosCaja().find((x) => x.id === M.combo);
+  if (!c) return;
+  const rows = M.rows;
+  if (rows.some((r) => !(num(r.kg) > 0) || !(Math.round(num(r.imp)) > 0))) {
+    toast("Carg\xE1 el peso de todos los cortes.");
+    return;
+  }
+  rows.forEach((r) => {
+    const p = cat.productos[r.pid], kg = r3(num(r.kg)), imp = Math.round(num(r.imp));
+    ui.cart.push({ pid: r.pid, nombre: p.nombre, unidad: p.unidad, cat: p.cat, cant: kg, precio: Math.round(r.ppk), imp, combo: c.id, comboNom: c.nombre });
+  });
+  const tot = rows.reduce((s, r) => s + Math.round(num(r.imp)), 0);
+  closeModal(), refreshTiles(), renderCart(), toast("Agregado: " + c.nombre + ", " + money(tot), 1800);
 }
 function addCombo(id) {
   const c = combosCaja().find((x) => x.id === id);
@@ -1689,7 +1739,8 @@ const ACT = {
     ui.cat = el.dataset.v, document.querySelectorAll(".chips .chip").forEach((c) => c.classList.toggle("on", c.dataset.v === ui.cat)), refreshTiles();
   },
   pick: (el) => openQty(el.dataset.id),
-  pickcombo: (el) => addCombo(el.dataset.id),
+  pickcombo: (el) => openCombo(el.dataset.id),
+  cbok: () => cbOk(),
   qq: (el) => {
     M.buf = String(el.dataset.v), qAdd();
   },
@@ -2013,6 +2064,11 @@ Object.assign(ACT, {
   if (!el || el.disabled) return;
   const f = ACT[el.dataset.a];
   f && (e.preventDefault(), f(el, e));
+}), document.addEventListener("input", (e) => {
+  if (e.target.classList && (e.target.classList.contains("cbkg") || e.target.classList.contains("cbimp"))) {
+    cbIn(e);
+    return;
+  }
 }), document.addEventListener("input", (e) => {
   const t = e.target;
   if (t.id === "q") {
