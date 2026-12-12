@@ -1167,6 +1167,35 @@ function ajustar(ctx,txt,max,size,font,peso){let s=size;do{ctx.font=`${peso||''}
 function cubrir(ctx,img,x,y,w,h){const r=Math.max(w/img.width,h/img.height),iw=img.width*r,ih=img.height*r;ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.drawImage(img,x+(w-iw)/2,y+(h-ih)/2,iw,ih);ctx.restore()}
 function rrect(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
 
+function pieCartel(ctx,o,{W,H,story,tinta,sutil}){const pie=story?210:150;
+  ctx.textAlign='center';ctx.textBaseline='alphabetic';ctx.fillStyle=sutil;ctx.font=`500 ${story?34:28}px ${FB}`;
+  ctx.fillText(o.combos?'Válido hasta agotar stock':o.semana?'Válido toda la semana o hasta agotar stock':'Válido solo por hoy o hasta agotar stock',W/2,H-pie+(story?90:64));
+  if(o.direccion){ctx.fillStyle=tinta;ctx.font=`600 ${story?44:36}px ${FD}`;ctx.fillText(String(o.direccion).toUpperCase(),W/2,H-pie+(story?150:112))}
+  ctx.fillStyle=C.rojo;ctx.fillRect(0,H-(story?18:14),W,story?18:14)}
+function partir(ctx,txt,max){const ws=String(txt).split(' '),L=[];let l='';ws.forEach(w=>{const t=l?l+' '+w:w;if(ctx.measureText(t).width>max&&l){L.push(l);l=w}else l=t});if(l)L.push(l);return L}
+/* Combos: una tarjeta por combo con lo que trae, el precio del combo y el normal tachado */
+function combosFilas(ctx,o,y,{W,H,M,story,claro,tinta,sutil}){const cs=o.combos.slice(0,3),uno=cs.length===1,pie=story?210:150,disp=H-y-pie,gap=story?30:18,n=cs.length;
+  const rh=Math.min(uno?(story?820:620):(story?520:340),(disp-gap*(n-1))/n),bloque=n*rh+gap*(n-1);y+=Math.max(0,(disp-bloque)/2-(story?20:0));
+  cs.forEach((c,i)=>{const ry=y+i*(rh+gap),x=M,w=W-2*M,pad=uno?(story?56:44):(story?40:30),rx=x+w-pad,tx=x+pad+8;
+    ctx.fillStyle=claro?'rgba(27,25,25,.06)':'rgba(242,235,221,.07)';rrect(ctx,x,ry,w,rh,26);ctx.fill();ctx.fillStyle=C.rojo;rrect(ctx,x,ry,12,rh,6);ctx.fill();
+    // Bloque de precio a la derecha: "el combo", precio grande y debajo el normal tachado con el %
+    const ps=uno?(story?150:120):Math.min(rh*0.3,story?104:78),ls=Math.round(ps*(uno?0.24:0.3)),hay=c.lista>c.precio;
+    ctx.font=`700 ${ps}px ${FD}`;const pw=ctx.measureText(fmt(c.precio)).width;
+    const alto=ps*0.25+ps*0.95+(hay?ls*1.9:0),py0=uno?ry+rh-pad-alto:ry+(rh-alto)/2;
+    ctx.textAlign='right';ctx.textBaseline='alphabetic';ctx.font=`500 ${Math.round(ps*0.22)}px ${FB}`;ctx.fillStyle=sutil;ctx.fillText('el combo',rx,py0+ps*0.22);
+    const pyb=py0+ps*0.25+ps*0.85;ctx.font=`700 ${ps}px ${FD}`;ctx.fillStyle=claro?C.rojo:C.crema;ctx.fillText(fmt(c.precio),rx,pyb);
+    let bw=pw;
+    if(hay){const ly=pyb+ls*1.6;ctx.font=`500 ${ls}px ${FB}`;ctx.fillStyle=sutil;const lt='Antes '+fmt(c.lista),lw2=ctx.measureText(lt).width,lwA=ctx.measureText('Antes ').width;ctx.fillText(lt,rx,ly);
+      ctx.strokeStyle=sutil;ctx.lineWidth=Math.max(2,ls*0.08);ctx.beginPath();ctx.moveTo(rx-lw2+lwA,ly-ls*0.32);ctx.lineTo(rx,ly-ls*0.32);ctx.stroke();
+      const pc='-'+Math.round((1-c.precio/c.lista)*100)+'%';ctx.font=`700 ${ls}px ${FD}`;const bwp=ctx.measureText(pc).width+20,bx=rx-lw2-14-bwp;ctx.fillStyle=C.rojo;rrect(ctx,bx,ly-ls*0.98,bwp,ls*1.3,8);ctx.fill();ctx.fillStyle=C.crema;ctx.textAlign='left';ctx.fillText(pc,bx+10,ly-ls*0.05);bw=Math.max(pw,lw2+14+bwp)}
+    // Lista de lo que trae: a la izquierda (o arriba, si es un solo combo)
+    ctx.textAlign='left';const tmax=uno?w-2*pad-8:w-2*pad-8-bw-30;let ty=ry+pad;
+    if(!uno){ctx.fillStyle=tinta;const ns=ajustar(ctx,String(c.nombre).toUpperCase(),tmax,story?58:46,FD,'700');ty+=ns*0.85;ctx.fillText(String(c.nombre).toUpperCase(),tx,ty);ty+=story?10:6}
+    const lim=uno?py0-20:ry+rh-pad*0.8,its=c.items||[];let fs=uno?(story?52:42):(story?34:27);
+    const cabe=()=>{ctx.font=`600 ${fs}px ${FB}`;return ty+its.length*fs*1.4<=lim&&its.every(it=>ctx.measureText(it.cant+'  '+it.nombre).width+fs*0.75<=tmax)};while(fs>16&&!cabe())fs-=1;
+    its.forEach(it=>{ty+=fs*1.4;ctx.fillStyle=C.rojo;ctx.beginPath();ctx.arc(tx+fs*0.25,ty-fs*0.33,fs*0.16,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle=tinta;ctx.font=`600 ${fs}px ${FB}`;ctx.fillText(it.cant,tx+fs*0.75,ty);const qw=ctx.measureText(it.cant+'  ').width;ctx.font=`500 ${fs}px ${FB}`;ctx.fillText(String(it.nombre),tx+fs*0.75+qw,ty)})});
+}
 window.dibujarCartel=function(cv,o){
   const story=o.formato!=='post',W=1080,H=story?1920:1350,ctx=cv.getContext('2d');cv.width=W;cv.height=H;
   const claro=o.tema==='crema',fondo=claro?C.crema:C.negro,tinta=claro?C.negro:C.crema,sutil=claro?'#6E645A':C.gris;
@@ -1188,14 +1217,15 @@ window.dibujarCartel=function(cv,o){
 
   // Etiqueta "SOLO HOY"
   const f=o.fecha||new Date(),dia=DIAS[f.getDay()]+' '+f.getDate()+'/'+(f.getMonth()+1);
-  ctx.font=`600 ${story?40:32}px ${FD}`;const et=o.semana?('TODA LA SEMANA'+(o.grupo?' · '+String(o.grupo).toUpperCase():'')):'SOLO HOY · '+dia,ew=ctx.measureText(et).width+56,eh=story?72:58;
+  ctx.font=`600 ${story?40:32}px ${FD}`;const et=o.combos?'COMBOS · HASTA AGOTAR STOCK':o.semana?('TODA LA SEMANA'+(o.grupo?' · '+String(o.grupo).toUpperCase():'')):'SOLO HOY · '+dia,ew=ctx.measureText(et).width+56,eh=story?72:58;
   ctx.fillStyle=C.rojo;rrect(ctx,(W-ew)/2,y,ew,eh,eh/2);ctx.fill();ctx.fillStyle=C.crema;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(et,W/2,y+eh/2+2);
   y+=eh+(story?40:26);
 
   // Título
-  ctx.fillStyle=tinta;const tit=o.semana?'OFERTAS DE LA SEMANA':'OFERTAS DEL DÍA',ts=ajustar(ctx,tit,W-2*M,story?150:118,FD,'700');ctx.textBaseline='alphabetic';ctx.fillText(tit,W/2,y+ts*0.82);
+  ctx.fillStyle=tinta;const tit=o.combos?(o.combos.length===1?String(o.combos[0].nombre).toUpperCase():'COMBOS'):o.semana?'OFERTAS DE LA SEMANA':'OFERTAS DEL DÍA',ts=ajustar(ctx,tit,W-2*M,story?150:118,FD,'700');ctx.textBaseline='alphabetic';ctx.fillText(tit,W/2,y+ts*0.82);
   y+=ts+(story?50:30);
 
+  if(o.combos){combosFilas(ctx,o,y,{W,H,M,story,claro,tinta,sutil});pieCartel(ctx,o,{W,H,story,tinta,sutil});return}
   // Productos
   const pie=story?210:150,disp=H-y-pie,n=Math.max(1,items.length),gap=story?26:16;
   const rh=Math.min(story?(n<=2?300:250):190,(disp-gap*(n-1))/n),bloque=n*rh+gap*(n-1);
@@ -1216,11 +1246,7 @@ window.dibujarCartel=function(cv,o){
       const pc='-'+Math.round((1-it.precio/it.lista)*100)+'%';ctx.font=`700 ${ls}px ${FD}`;const bw=ctx.measureText(pc).width+24;ctx.fillStyle=C.rojo;rrect(ctx,nx+lw2+16,ly2-ls*0.95,bw,ls*1.25,8);ctx.fill();ctx.fillStyle=C.crema;ctx.fillText(pc,nx+lw2+28,ly2-ls*0.05)}
   });
 
-  // Pie
-  ctx.textAlign='center';ctx.textBaseline='alphabetic';ctx.fillStyle=sutil;ctx.font=`500 ${story?34:28}px ${FB}`;
-  ctx.fillText(o.semana?'Válido toda la semana o hasta agotar stock':'Válido solo por hoy o hasta agotar stock',W/2,H-pie+(story?90:64));
-  if(o.direccion){ctx.fillStyle=tinta;ctx.font=`600 ${story?44:36}px ${FD}`;ctx.fillText(String(o.direccion).toUpperCase(),W/2,H-pie+(story?150:112))}
-  ctx.fillStyle=C.rojo;ctx.fillRect(0,H-(story?18:14),W,story?18:14);
+  pieCartel(ctx,o,{W,H,story,tinta,sutil});
 };
 })();
 
@@ -1312,7 +1338,24 @@ VIEWS.combos=()=>{const L=combos();
     <div style="display:flex;justify-content:space-between;align-items:flex-end;border-top:1px solid var(--line);padding-top:10px"><div><span class="small muted">Precio del combo</span><div style="font-family:var(--fd);font-size:30px;font-weight:700;line-height:1">${money(k.precio)}</div><span class="small muted">Normal ${money(k.lista)} · <b>-${Math.round(k.dto*100)}%</b></span></div>
     <div style="text-align:right"><span class="small muted">Te deja</span><div class="${k.gan<0?'neg-v':'pos-v'}" style="font-weight:700;font-size:18px">${money(k.gan)}</div><span class="small muted">${k.sinC?'algún corte sin costo':pct(k.mg)+' de ganancia'}</span></div></div>
     <div style="display:flex;gap:8px;margin-top:12px"><button class="btn sm" data-a="comboedit" data-id="${c.id}">Editar</button><button class="btn sm" data-a="combotog" data-id="${c.id}">${on?'Pausar':'Activar'}</button></div></div>`}).join('')}</div>`
-  :'<div class="box muted">Todavía no hay combos. Tocá "Nuevo combo" y elegí los cortes, los kilos y el importe de cada uno.</div>'}`};
+  :'<div class="box muted">Todavía no hay combos. Tocá "Nuevo combo" y elegí los cortes, los kilos y el importe de cada uno.</div>'}${cbCartHtml()}`};
+function cbCartSel(){const L=combos().filter(c=>c.activo!==false&&(c.items||[]).length),v=(ui.cbc||{}).sel||'todos';if(v==='todos')return L.slice(0,3);const c=L.find(x=>x.id===v);return c?[c]:L.slice(0,3)}
+function cbFmtKg(kg,u){return u==='u'?(kg+' u'):(+kg>=1||+kg===0?String(+kg).replace('.',',')+' kg':Math.round(+kg*1000)+' g')}
+async function cbOpts(L){const o=await ofOpts();return {...o,semana:false,items:[],combos:(L||cbCartSel()).map(c=>{const k=comboCalc(c);return {nombre:c.nombre,precio:k.precio,lista:Math.round(k.lista),items:(c.items||[]).map(i=>{const p=prod(i.pid)||{};return {nombre:p.nombre||'',cant:cbFmtKg(+i.kg,p.unidad)}})}})}}
+async function cbDibujar(){const a=$('#cb-cv-s'),b=$('#cb-cv-p');if(!a||!b)return;const o=await cbOpts();if(!o.combos.length)return;dibujarCartel(a,{...o,formato:'story'});dibujarCartel(b,{...o,formato:'post'})}
+async function cbBajar(fmt,todos){const L=combos().filter(c=>c.activo!==false&&(c.items||[]).length);const grupos=todos?L.map(c=>[c]):[cbCartSel()];if(!grupos.length||!grupos[0].length){toast('No hay combos activos.');return}
+  const files=[];for(const g of grupos){const o=await cbOpts(g);const cv=document.createElement('canvas');dibujarCartel(cv,{...o,formato:fmt});files.push({url:cv.toDataURL('image/png'),nombre:'combo-'+(g.length===1?String(g[0].nombre).toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''):'todos')+'-'+(fmt==='story'?'historia':'publicacion')+'.png'})}
+  if(!window.AndroidPanel&&navigator.canShare){try{const fs=await Promise.all(files.map(async f=>new File([await (await fetch(f.url)).blob()],f.nombre,{type:'image/png'})));if(navigator.canShare({files:fs})){await navigator.share({files:fs});return}}catch(e){if(e&&e.name==='AbortError')return}}
+  for(const f of files){const a=document.createElement('a');a.href=f.url;a.download=f.nombre;document.body.appendChild(a);a.click();a.remove();await new Promise(r=>setTimeout(r,350))}}
+function cbCartHtml(){const L=combos().filter(c=>c.activo!==false&&(c.items||[]).length);if(!L.length)return '';setTimeout(cbDibujar,30);const v=(ui.cbc||{}).sel||'todos';
+  return `<h3 style="margin-top:26px">Carteles para subir</h3><p class="muted" style="margin-top:-6px">Historias y publicaciones de Instagram con los combos activos. Elegí uno solo o todos juntos (hasta 3 por cartel).</p>
+  <div class="chips" style="margin-bottom:8px">${[['todos','Todos los combos']].concat(L.map(c=>[c.id,c.nombre])).map(z=>`<button class="chip ${v===z[0]?'on':''}" data-a="cbcsel" data-v="${esc(z[0])}">${esc(z[1])}</button>`).join('')}</div>
+  <div class="chips" style="margin-bottom:12px">${[['crema','Fondo crema'],['negro','Fondo negro']].map(x=>`<button class="chip ${ofTema()===x[0]?'on':''}" data-a="oftema" data-v="${x[0]}">${x[1]}</button>`).join('')}${L.length>1?`<button class="btn sm" data-a="cbbajartodo" data-f="story">Bajar una historia por combo (${L.length})</button><button class="btn sm" data-a="cbbajartodo" data-f="post">Bajar una publicación por combo</button>`:''}</div>
+  <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start">
+  <div style="flex:0 0 auto;text-align:center"><canvas id="cb-cv-s" style="width:216px;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.18)"></canvas><br><button class="btn pri" style="margin-top:10px" data-a="cbbajar" data-f="story">Bajar historia</button></div>
+  <div style="flex:0 0 auto;text-align:center"><canvas id="cb-cv-p" style="width:288px;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.18)"></canvas><br><button class="btn pri" style="margin-top:10px" data-a="cbbajar" data-f="post">Bajar publicación</button></div>
+  <div style="flex:1;min-width:220px" class="box"><b>Foto (opcional)</b><p class="small muted">Podés sumar una foto arriba del cartel: el combo armado en la bandeja, una tirada de asado.</p>
+  <label class="btn" style="display:inline-flex;cursor:pointer">${ui.ofFoto?'Cambiar foto':'Elegir foto'}<input type="file" accept="image/*" id="of-foto" style="display:none"></label> ${ui.ofFoto?'<button class="btn" data-a="offotox">Quitar foto</button>':''}</div></div>`}
 function comboModal(id){const c=id?combos().find(x=>x.id===id):null;ui.cbo={id:id||null,nombre:c?c.nombre:'',items:c?(c.items||[]).map(i=>({...i})):[{pid:'',kg:1,importe:''}]};comboRender()}
 function comboRender(){const u=ui.cbo,opts=prodList().filter(p=>p.activo!==false&&!esIns(p)&&+p.precio>0).sort((a,b)=>a.nombre.localeCompare(b.nombre));
   const k=comboCalc({items:u.items.filter(i=>i.pid).map(i=>({...i,importe:+i.importe||0}))});
@@ -2249,7 +2292,7 @@ const ACT={
     catch(e){el.disabled=false;el.textContent='Emitir nota de crédito y anular';toast(e.message,8000)}},
   ofgan:()=>{const v=num($('#of-gan').value);if(!(v>=0&&v<500)){toast('Poné un porcentaje válido.');return}save('config','negocio',{ofertaGanancia:v});toast('Ganancia mínima en ofertas: '+v+'% sobre el costo.');render()},
   ofcat:el=>{const u=ui.of||(ui.of={});u.cat=el.dataset.v;const p=prod(u.pid);if(p&&!ofCatOk(p)){u.pid='';u.pre=''}render()},
-  oftema:el=>{(ui.of||(ui.of={})).tema=el.dataset.v;render()},combonew:()=>comboModal(null),comboedit:el=>comboModal(el.dataset.id),
+  oftema:el=>{(ui.of||(ui.of={})).tema=el.dataset.v;render()},combonew:()=>comboModal(null),cbcsel:el=>{(ui.cbc||(ui.cbc={})).sel=el.dataset.v;render()},cbbajar:el=>cbBajar(el.dataset.f,false),cbbajartodo:el=>cbBajar(el.dataset.f,true),comboedit:el=>comboModal(el.dataset.id),
 cbadd:()=>{comboLeer();ui.cbo.items.push({pid:'',kg:1,importe:''});comboRender()},
 cbdel:el=>{comboLeer();ui.cbo.items.splice(+el.dataset.i,1);if(!ui.cbo.items.length)ui.cbo.items.push({pid:'',kg:1,importe:''});comboRender()},
 cbsave:()=>{comboLeer();const u=ui.cbo,it=u.items.filter(i=>i.pid&&+i.kg>0);if(!u.nombre.trim()){toast('Ponele un nombre al combo.');return}if(!it.length){toast('Agregá al menos un producto con sus kilos.');return}
