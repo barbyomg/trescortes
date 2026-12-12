@@ -843,7 +843,10 @@ VIEWS.caja=()=>{
   const tipoL={ingreso:'Ingreso',egreso:'Gasto',retiro:'Retiro',cobro:'Cobro de fiado',pago:'Pago a proveedor'};
   const aps=Object.values(S.aperturas||{}).filter(a=>a.dia===dia).sort((a,b)=>a.ts-b.ts),ap=aps.reduce((s,a)=>s+(+a.monto||0),0);
   const gc=[],gl=[];Object.entries((S.gastos[dia.slice(0,7)]||{}).variables||{}).forEach(([id,g])=>{if(g.caja&&(g.fecha||ymd(new Date(g.ts)))===dia){gl.push({...g,id});if(g.medio==='caja')gc.push(g)}});gc.sort((a,b)=>a.ts-b.ts);gl.sort((a,b)=>a.ts-b.ts);
-  const gcT=gc.reduce((s,g)=>s+(+g.monto||0),0),ef=pm.efectivo||0,esp=ap+ef-gcT;
+  const mvs=Object.values((S.caja[dia]||{}).movs||{}),cobL=mvs.filter(m=>m.tipo==='cobro'&&m.medio==='efectivo'),pagL=mvs.filter(m=>m.tipo==='pago'&&m.medio==='efectivo'&&m.deCaja);
+  const cobEf=cobL.reduce((s,m)=>s+(+m.monto||0),0),pagEf=pagL.reduce((s,m)=>s+(+m.monto||0),0);
+  const pendDia=Object.values(S.clientes||{}).reduce((s,c)=>s+fiadosDe(c).filter(v=>v.fecha===dia).reduce((a,v)=>a+Math.max(0,v.pend),0),0);
+  const gcT=gc.reduce((s,g)=>s+(+g.monto||0),0),ef=pm.efectivo||0,esp=ap+ef-gcT+cobEf-pagEf;
   const cis=Object.entries(S.cierres||{}).map(([id,x])=>({...x,id})).filter(x=>ciDia(x)===dia),ci=cis.find(x=>x.contado!=null)||cis[0];
   const otros=['debito','credito','qr','mp','transferencia'].filter(k=>pm[k]),totOtros=otros.reduce((s,k)=>s+pm[k],0);
   const estado=cis.length?'<span class="b neu">Cerrada</span>':aps.length?'<span class="b ok">Abierta desde las '+fhr(aps[0].ts)+'</span>':'<span class="b warn">Sin abrir</span>';
@@ -853,13 +856,15 @@ VIEWS.caja=()=>{
     <div><span class="sl">Vendido en el día</span><span class="sv">${money(r.ventas)}</span><span class="ss">${r.n} ${r.n===1?'ticket':'tickets'}</span></div>
     <div><span class="sl">Efectivo en el cajón</span><span class="sv">${money(esp)}</span><span class="ss">${ci&&ci.contado!=null?'Contado al cerrar: '+money(ci.contado):'Lo que debería haber'}</span></div>
     <div><span class="sl">Tarjetas, QR y transferencias</span><span class="sv">${money(totOtros)}</span><span class="ss">No pasa por el cajón</span></div>
-    <div><span class="sl">Vendido al fiado</span><span class="sv">${money(pm.cc||0)}</span><span class="ss">Pendiente de cobro</span></div>
+    <div><span class="sl">Fiado pendiente de cobro</span><span class="sv">${money(pendDia)}</span><span class="ss">${pm.cc?'de '+money(pm.cc)+' vendido al fiado hoy'+(pendDia<pm.cc?' · el resto ya se cobró':''):'Hoy no se vendió al fiado'}</span></div>
   </div>
   <div class="cols" style="margin-top:18px">
     <div><h3 style="margin-top:0">Efectivo del cajón</h3><div class="tw"><table><tbody>
       <tr><td>Al abrir${aps.length?' <span class="small muted">('+aps.map(a=>fhr(a.ts)).join(', ')+')</span>':''}</td><td class="n">${aps.length?money(ap):'—'}</td></tr>
       <tr><td>Ventas en efectivo</td><td class="n">${money(ef)}</td></tr>
       <tr><td>Gastos pagados con la caja${gc.length?`<br><span class="small muted">${gc.map(g=>esc(g.descripcion)+' '+money(g.monto)).join(' · ')}</span>`:''}</td><td class="n">${gcT?'−'+money(gcT):money(0)}</td></tr>
+      ${cobEf?`<tr><td>Cobros de fiados en efectivo<br><span class="small muted">${cobL.map(m=>esc(String(m.desc||'').replace(/^Cobro (fiado )?a /,''))+' '+money(m.monto)).join(' · ')}</span></td><td class="n">+${money(cobEf)}</td></tr>`:''}
+      ${pagEf?`<tr><td>Pagos a proveedores con efectivo de la caja<br><span class="small muted">${pagL.map(m=>esc(m.desc||'')+' '+money(m.monto)).join(' · ')}</span></td><td class="n">−${money(pagEf)}</td></tr>`:''}
       <tr class="tot"><td>Tendría que haber</td><td class="n">${money(esp)}</td></tr>
       ${ci&&ci.contado!=null?`<tr><td>Contado al cerrar <span class="small muted">(${fhr(ci.hasta)})</span></td><td class="n">${money(ci.contado)}</td></tr><tr><td>Diferencia</td><td class="n">${ciDifHtml(ciDif(ci),ci)}</td></tr>`:cis.length?`<tr><td colspan="2" class="small muted">Se cerró sin contar el efectivo. Podés cargar el conteo en <span data-a="ir" data-v="cierres" style="text-decoration:underline;cursor:pointer">Cierres de caja</span>.</td></tr>`:''}
     </tbody></table></div></div>
