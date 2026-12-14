@@ -869,7 +869,7 @@ VIEWS.caja=()=>{
   const otros=['debito','credito','qr','mp','transferencia'].filter(k=>pm[k]),totOtros=otros.reduce((s,k)=>s+pm[k],0);
   const estado=cis.length?'<span class="b neu">Cerrada</span>':aps.length?'<span class="b ok">Abierta desde las '+fhr(aps[0].ts)+'</span>':'<span class="b warn">Sin abrir</span>';
   return `<div class="head"><div><h1>Caja del día</h1><p class="sub" style="margin:4px 0 0"><span style="text-transform:capitalize">${fdl(dia)}</span> · ${estado}</p></div>
-  <div class="actions"><input type="date" value="${dia}" data-c="cajadia" aria-label="Día" style="width:auto"></div></div>
+  <div class="actions"><button class="btn" data-a="diatk">Ver tickets del día</button><input type="date" value="${dia}" data-c="cajadia" aria-label="Día" style="width:auto"></div></div>
   <div class="strip">
     <div><span class="sl">Vendido en el día</span><span class="sv">${money(r.ventas)}</span><span class="ss">${r.n} ${r.n===1?'ticket':'tickets'}</span></div>
     <div><span class="sl">Efectivo en el cajón</span><span class="sv">${money(esp)}</span><span class="ss">${ci&&ci.contado!=null?'Contado al cerrar: '+money(ci.contado):'Lo que debería haber'}</span></div>
@@ -2035,7 +2035,7 @@ function showReceipt(t,vuelto,nueva,back){
     return;
   }
   openModal(`<div class="qhead"><h2>${COMPS[t.comp]||'Ticket'} N° ${t.n}</h2><button class="x" data-a="close" aria-label="Cerrar">×</button></div>${receiptHtml(t,vuelto)}
-  <div class="md-foot">${back?`<button class="btn" data-a="ctaback" data-id="${esc(back)}">← Volver a ${esc((S.clientes[back]||{}).nombre||'la cuenta')}</button>`:''}${t.anulado||rol!=='admin'?'':`<button class="btn danger" data-a="anular" data-f="${t.fecha}" data-id="${t.id}" style="margin-right:auto">Anular venta</button>`}<button class="btn" data-a="print">${icon('print',18)} Imprimir</button><button class="btn pri" data-a="close">Cerrar</button></div>`);
+  <div class="md-foot">${back?(String(back).indexOf('dia:')===0?`<button class="btn" data-a="diaback" data-id="${esc(back)}">← Volver a los tickets</button>`:`<button class="btn" data-a="ctaback" data-id="${esc(back)}">← Volver a ${esc((S.clientes[back]||{}).nombre||'la cuenta')}</button>`):''}${t.anulado||rol!=='admin'?'':`<button class="btn danger" data-a="anular" data-f="${t.fecha}" data-id="${t.id}" style="margin-right:auto">Anular venta</button>`}<button class="btn" data-a="print">${icon('print',18)} Imprimir</button><button class="btn pri" data-a="close">Cerrar</button></div>`);
   M.printJob=job;
 }
 function prodModal(id){
@@ -2228,6 +2228,18 @@ function ctaModal(tab,id){
 /* Dueño del local: lo que compra se descuenta del alquiler (gasto fijo de categoría Alquiler) */
 function alqItem(c){const m=ymd().slice(0,7),it=(S.gastos[m]||{}).items||{};const k=(c&&c.alquilerFijo&&it[c.alquilerFijo])?c.alquilerFijo:Object.keys(it).find(k=>/alquiler/i.test((it[k].categoria||'')+' '+(it[k].concepto||'')));return k?{id:k,...it[k]}:null}
 function alqPagado(m,fid){if(!fid)return 0;const d=gastosDet(m);return (d.pag[fid]||[]).reduce((t,g)=>t+(+g.monto||0),0)}
+/* Todos los tickets de un día, de todas las cajas, con filtro por forma de pago */
+function diaTkModal(dia,f){f=f||'';const L=allTickets().filter(t=>t.fecha===dia).sort((a,b)=>(b.ts||0)-(a.ts||0));M={diaTk:dia};
+  const ok=L.filter(t=>!t.anulado),ms=[...new Set(ok.flatMap(t=>tkMedios(t).map(x=>x.medio)))],hh=t=>{const x=new Date(t);return pad(x.getHours())+':'+pad(x.getMinutes())};
+  const vis=L.filter(t=>!f||(f==='anulado'?t.anulado:f==='mayor'?t.mayor&&!t.anulado:!t.anulado&&tkMedios(t).some(x=>x.medio===f)));
+  const tot=vis.filter(t=>!t.anulado).reduce((s,t)=>s+(f&&!['anulado','mayor'].includes(f)?tkMedios(t).filter(x=>x.medio===f).reduce((a,x)=>a+(+x.monto||0),0):+t.total||0),0);
+  const cajas=new Set(L.map(t=>String(t.caja||'1'))).size>1;
+  openModal(`<div class="qhead"><h2>Tickets del ${fdc(dia)}</h2><button class="x" data-a="close" aria-label="Cerrar">×</button></div>
+  <div class="chips" style="margin-bottom:8px"><button class="chip ${f?'':'on'}" data-a="diatkf" data-v="">Todos (${ok.length})</button>${ms.map(m=>`<button class="chip ${f===m?'on':''}" data-a="diatkf" data-v="${m}">${esc(MEDIOS[m]||m)}</button>`).join('')}${ok.some(t=>t.mayor)?`<button class="chip ${f==='mayor'?'on':''}" data-a="diatkf" data-v="mayor">Por mayor</button>`:''}${L.some(t=>t.anulado)?`<button class="chip ${f==='anulado'?'on':''}" data-a="diatkf" data-v="anulado">Anulados (${L.filter(t=>t.anulado).length})</button>`:''}</div>
+  ${vis.length?`<div class="tw" style="max-height:58vh;overflow:auto"><table><thead><tr><th>Hora</th><th>Productos</th><th class="hm">Pago</th><th class="n">Total</th></tr></thead><tbody>${vis.map(t=>{const cl=t.cliente&&S.clientes[t.cliente]||t.negocio&&S.clientes[t.negocio];const pg=tkMedios(t).map(x=>(x.medio==='cc'?(t.mayor?'A cuenta':'Fiado'):(MEDIOS[x.medio]||x.medio))+(tkMedios(t).length>1?' '+money(x.monto):'')).join(' + ');
+    return `<tr class="click" data-a="verticket" data-f="${t.fecha}" data-id="${esc(t.id)}" style="${t.anulado?'opacity:.55':''}"><td style="white-space:nowrap">${t.ts?hh(t.ts):'—'}<br><span class="small muted">N°${t.n||'—'}${cajas?' · C'+esc(t.caja||'1'):''}</span></td><td class="small">${(t.items||[]).map(i=>`${esc(i.nombre)} <span class="muted">${qty(Math.round((+i.cant||0)*1000)/1000,i.unidad||'kg')}</span>`).join(' · ')}<div class="sm-only" style="margin-top:4px">${esc(pg)}${cl?`<br><span class="small muted">${esc(cl.nombre)}</span>`:''}${t.mayor?' <span class="b neu">Por mayor</span>':''}${t.empleado?' <span class="b neu">Empleado</span>':''}${t.anulado?'<br><span class="b bad">Anulado</span>':''}${(t.fiscal||{}).estado==='ok'?'<br><span class="small muted">Fact. '+esc(t.comp||'')+'</span>':''}</div></td><td class="hm">${esc(pg)}${cl?`<br><span class="small muted">${esc(cl.nombre)}</span>`:''}${t.mayor?' <span class="b neu">Por mayor</span>':''}${t.empleado?' <span class="b neu">Empleado</span>':''}${t.anulado?'<br><span class="b bad">Anulado</span>':''}${(t.fiscal||{}).estado==='ok'?'<br><span class="small muted">Fact. '+esc(t.comp||'')+'</span>':''}</td><td class="n"><b>${money(t.total||0)}</b></td></tr>`}).join('')}</tbody></table></div>
+  <p class="small muted" style="margin-top:6px">${vis.filter(t=>!t.anulado).length} tickets · ${money(tot)}${f&&!['anulado','mayor'].includes(f)?' en '+esc(MEDIOS[f]||f):''}. Tocá un ticket para verlo completo.</p>`:'<div class="box muted">No hay tickets ese día'+(f?' con ese filtro':'')+'.</div>'}
+  <div class="md-foot"><button class="btn" data-a="close">Cerrar</button></div>`,'wide');M.diaF=f}
 function cliTickets(id){return allTickets().filter(t=>t.cliente===id||t.negocio===id).sort((a,b)=>(b.ts||0)-(a.ts||0))}
 function cliTicketsHtml(T){const ok=T.filter(t=>!t.anulado),tot=ok.reduce((s,t)=>s+(+t.total||0),0),kg=ok.reduce((s,t)=>s+(t.items||[]).reduce((a,i)=>a+(i.unidad==='u'?0:+i.cant||0),0),0),hh=t=>{const x=new Date(t);return pad(x.getHours())+':'+pad(x.getMinutes())};
   return `<p class="small muted" style="margin:0 0 6px">${ok.length} compras · ${money(tot)} · ${fkg(Math.round(kg*10)/10)}. Tocá un ticket para verlo completo.</p>
@@ -2427,7 +2439,8 @@ const ACT={
     refreshTicket();refreshTiles();
     showReceipt({...t,id,fecha},t.medio==='efectivo'&&paga>total?paga-total:0,true);
   },
-  verticket:el=>{const d=S.ventas[el.dataset.f];const t=d&&d.tickets&&d.tickets[el.dataset.id];if(t)showReceipt({...t,id:el.dataset.id,fecha:el.dataset.f},0,false,M&&M.tab==='clientes'&&M.id?M.id:null)},
+  verticket:el=>{const d=S.ventas[el.dataset.f];const t=d&&d.tickets&&d.tickets[el.dataset.id];if(t)showReceipt({...t,id:el.dataset.id,fecha:el.dataset.f},0,false,M&&M.diaTk?'dia:'+M.diaTk+':'+(M.diaF||''):M&&M.tab==='clientes'&&M.id?M.id:null)},
+  diatk:()=>diaTkModal(ui.cajaDia),diatkf:el=>diaTkModal(M.diaTk,el.dataset.v),diaback:el=>{const [,d,f]=el.dataset.id.split(':');diaTkModal(d,f)},
   ctaback:el=>{ui.ctaV='tk';ctaModal('clientes',el.dataset.id)},
   anular:el=>{const f=el.dataset.f,id=el.dataset.id,tk=((S.ventas[f]||{}).tickets||{})[id]||{};
     if(tk.fiscal&&tk.fiscal.estado==='ok'&&!(tk.nc&&tk.nc.estado==='ok')){M={ncF:f,ncId:id};openModal(`<h2>Anular venta facturada</h2><div class="note">Esta venta tiene <b>Factura ${esc(tk.fiscal.tipo||tk.factura||'')} ${String(tk.fiscal.ptoVta).padStart(4,'0')}-${String(tk.fiscal.numero).padStart(8,'0')}</b>. Al anularla se emite en ARCA una <b>nota de crédito</b> por ${money(tk.total)} que la cancela. La venta deja de contar y el stock vuelve.</div><label class="f"><span>¿Por qué se anula?</span><input id="nc-mot" maxlength="200" placeholder="Ej: se cobró de más"></label><div class="md-foot"><button class="btn" data-a="close">Volver</button><button class="btn danger" data-a="anularnc">Emitir nota de crédito y anular</button></div>`);return}
