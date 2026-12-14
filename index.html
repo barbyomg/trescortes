@@ -1647,7 +1647,7 @@ const CVV_G=[['Vacuno','Carne vacuna'],['Pollo','Pollo'],['Cerdo','Cerdo'],['Emb
 /* ===== Punto de equilibrio: cuánto hay que vender por mes para cubrir los gastos, y cuántas medias res son ===== */
 function peDatos(){const h=ymd(),m=h.slice(0,7),d0=m+'-01',r=resumen(d0,h),doc=S.gastos[m]||{},dm=daysIn(m),cf=cfg(),abiertos=+cf.dias||26;
   const fijos=Object.values(doc.items||{}).reduce((t,x)=>t+(+x.monto||0),0);let chan=0,otros=0;const ot=[];
-  Object.values(doc.variables||{}).forEach(g=>{if(g.fijo||(g.compra&&S.compras[g.compra]))return;const v=+g.monto||0;if(g.tipo==='alquiler')chan+=v;else if(g.tipo==='sueldo'||/sueldo/i.test(String(g.descripcion||g.concepto||'')))return;else{otros+=v;ot.push(g)}});
+  Object.values(doc.variables||{}).forEach(g=>{if(fijoDe(g,doc.items||{})||(g.compra&&S.compras[g.compra]))return;const v=+g.monto||0;if(g.tipo==='alquiler')chan+=v;else if(g.tipo==='sueldo'||/sueldo/i.test(String(g.descripcion||g.concepto||'')))return;else{otros+=v;ot.push(g)}});
   const ventas=r.ventas+r.may.ventas,cmv=r.cmv+r.may.cmv,merma=mermasRango(d0,h);
   let vac=0,vacC=0;ticketsRange(d0,h).forEach(t=>(t.items||[]).forEach(i=>{if((i.cat||(prod(i.pid)||{}).cat)==='Vacuno'&&!esMila(prod(i.pid)||{})){vac+=+i.sub||0;vacC+=(+i.cant||0)*(+i.costo||0)}}));
   const dVta=Object.keys(r.pd).filter(d=>r.pd[d]>0).length||1;
@@ -2196,16 +2196,19 @@ function ctaModal(tab,id){
   const isC=tab==='clientes';const x=(isC?S.clientes:S.proveedores)[id];if(!x)return;M={tab,id};
   const mv=movsList(x.movs),sd=saldo(x.movs);
   openModal(`<h2>${esc(x.nombre)}</h2>
-  <p class="muted" style="margin:-6px 0 8px">${isC?[x.tel?'Tel. '+esc(x.tel):'',x.cuit?'CUIT '+esc(x.cuit):''].filter(Boolean).join(' · '):(x.cuit?'CUIT '+esc(x.cuit):'')}${isC&&x.negocio?' <span class="b neu">Negocio</span>':''}${isC&&x.limite?' Límite de crédito '+money(x.limite):''}</p>
-  ${isC&&x.empleado?'<p style="margin:-4px 0 8px"><span class="b ok">Empleado</span> <span class="small muted">compra al costo + '+String(empRecargo()).replace('.',',')+' %</span></p>':''}<span class="sl">${isC?'Te debe':'Le debés'}</span><div class="big-n">${money(sd)}</div>
+  <p class="muted" style="margin:-6px 0 8px">${isC?[x.tel?'Tel. '+esc(x.tel):'',x.cuit?'CUIT '+esc(x.cuit):''].filter(Boolean).join(' · '):(x.cuit?'CUIT '+esc(x.cuit):'')}${isC&&x.negocio?' <span class="b neu">Negocio</span>':''}${isC&&x.propietario?' <span class="b neu">Dueño del local</span>':''}${isC&&x.limite?' Límite de crédito '+money(x.limite):''}</p>
+  ${isC&&x.empleado?'<p style="margin:-4px 0 8px"><span class="b ok">Empleado</span> <span class="small muted">compra al costo + '+String(empRecargo()).replace('.',',')+' %</span></p>':''}<span class="sl">${isC?'Te debe':'Le debés'}</span><div class="big-n">${money(sd)}</div>${isC&&x.propietario?(()=>{const it=alqItem(x),m=ymd().slice(0,7),pg=alqPagado(m,it&&it.id);return `<p class="small" style="margin:4px 0 0">Lo que compra se descuenta del alquiler. Los domingos, elegí <b>Descontar del alquiler</b> y registrá el cobro de la semana.${it?` Alquiler de este mes: pagado <b>${money(pg)}</b> de ${money(+it.monto||0)}${+it.monto>pg?', faltan '+money(+it.monto-pg):''}.`:''}</p>`})():''}
   <div style="display:flex;gap:8px;margin:14px 0;flex-wrap:wrap;align-items:flex-end"><label class="f" style="margin:0;flex:1 1 140px"><span>Monto</span><input id="cta-monto" type="number" min="0" step="100" value="${sd>0?Math.round(sd):''}"></label>
-  <label class="f" style="margin:0;flex:1 1 140px"><span>Medio</span><select id="cta-medio">${(isC?(x.empleado?['sueldo',...MEDIOS_COBRO]:MEDIOS_COBRO):['efectivo','transferencia']).map(k=>`<option value="${k}">${k==='sueldo'?'Descontar del sueldo':MEDIOS[k]}</option>`).join('')}</select></label>
+  <label class="f" style="margin:0;flex:1 1 140px"><span>Medio</span><select id="cta-medio">${(isC?(x.empleado?['sueldo',...MEDIOS_COBRO]:x.propietario?['alquiler',...MEDIOS_COBRO]:MEDIOS_COBRO):['efectivo','transferencia']).map(k=>`<option value="${k}">${k==='sueldo'?'Descontar del sueldo':k==='alquiler'?'Descontar del alquiler':MEDIOS[k]}</option>`).join('')}</select></label>
   <button class="btn pri" data-a="${isC?'cobro':'pagoprov'}">${isC?'Registrar cobro':'Registrar pago'}</button></div>
   ${isC?(()=>{const T=cliTickets(id),v=ui.ctaV==='mov'||!T.length?'mov':'tk';return `<div class="chips" style="margin-bottom:8px"><button class="chip ${v==='tk'?'on':''}" data-a="ctav" data-v="tk" ${T.length?'':'disabled'}>Tickets (${T.filter(t=>!t.anulado).length})</button><button class="chip ${v==='mov'?'on':''}" data-a="ctav" data-v="mov">Cuenta corriente</button></div>`+(v==='tk'?cliTicketsHtml(T):'')})():''}
   ${isC&&ui.ctaV!=='mov'&&cliTickets(id).length?'':mv.length?(()=>{const fe={};if(isC)fiadosDe(x).forEach(v=>fe[v.id]=v);return `<div class="tw"><table><thead><tr><th>Fecha</th><th>Detalle</th><th class="n">Monto</th>${isC?'<th>Estado</th>':''}</tr></thead><tbody>${mv.slice(0,40).map(m=>`<tr><td>${fdc(m.fecha)}</td><td>${esc(m.desc||'')}</td><td class="n ${m.monto<0?'pos-v':''}">${money(m.monto)}</td>${isC?`<td>${fe[m.id]?fiadoEstado(fe[m.id])+(fe[m.id].pend>0?` <button class="btn sm" data-a="cobrarfiado" data-c="${esc(id)}" data-id="${esc(m.id)}" data-modal="1">Cobrar</button>`:''):''}</td>`:''}</tr>`).join('')}</tbody></table></div>`})():'<p class="muted">Sin movimientos.</p>'}
   <div class="md-foot"><button class="btn" data-a="close">Cerrar</button></div>`,'wide');
 }
 /* Todos los tickets de un cliente o negocio, pagados en el momento o a cuenta */
+/* Dueño del local: lo que compra se descuenta del alquiler (gasto fijo de categoría Alquiler) */
+function alqItem(c){const m=ymd().slice(0,7),it=(S.gastos[m]||{}).items||{};const k=(c&&c.alquilerFijo&&it[c.alquilerFijo])?c.alquilerFijo:Object.keys(it).find(k=>/alquiler/i.test((it[k].categoria||'')+' '+(it[k].concepto||'')));return k?{id:k,...it[k]}:null}
+function alqPagado(m,fid){if(!fid)return 0;const d=gastosDet(m);return (d.pag[fid]||[]).reduce((t,g)=>t+(+g.monto||0),0)}
 function cliTickets(id){return allTickets().filter(t=>t.cliente===id||t.negocio===id).sort((a,b)=>(b.ts||0)-(a.ts||0))}
 function cliTicketsHtml(T){const ok=T.filter(t=>!t.anulado),tot=ok.reduce((s,t)=>s+(+t.total||0),0),kg=ok.reduce((s,t)=>s+(t.items||[]).reduce((a,i)=>a+(i.unidad==='u'?0:+i.cant||0),0),0),hh=t=>{const x=new Date(t);return pad(x.getHours())+':'+pad(x.getMinutes())};
   return `<p class="small muted" style="margin:0 0 6px">${ok.length} compras · ${money(tot)} · ${fkg(Math.round(kg*10)/10)}. Tocá un ticket para verlo completo.</p>
@@ -2470,6 +2473,9 @@ ofcart:el=>{(ui.of||(ui.of={})).cart=el.dataset.v;render()},ofpag:el=>{(ui.of||(
   vercta:el=>{ui.ctaV=null;ACT._vercta(el)},
   _vercta:el=>ctaModal(el.dataset.t,el.dataset.id),
   cobro:()=>{const v=num($('#cta-monto').value);if(v<=0){toast('Cargá el monto cobrado.');return}const medio=$('#cta-medio').value,id=uid(),f=ymd(),ts=Date.now();const c=S.clientes[M.id];
+    if(medio==='alquiler'){const it=alqItem(c);save('clientes',M.id,{movs:{[id]:{ts,fecha:f,tipo:'cobro',monto:-v,medio:'alquiler',desc:'Descontado del alquiler'}}});
+      save('gastos',f.slice(0,7),{mes:f.slice(0,7),variables:{['da-'+id]:{ts,fecha:f,tipo:'alquiler',medio:'descuento',monto:v,factura:false,concepto:'Alquiler',propietario:c.nombre,fijo:it?it.id:undefined,descripcion:'Alquiler - '+c.nombre+' (compras descontadas)'}}});
+      toast('Descontado del alquiler: '+money(v));ctaModal('clientes',M.id);return}
     if(medio==='sueldo'){save('clientes',M.id,{movs:{[id]:{ts,fecha:f,tipo:'cobro',monto:-v,medio:'sueldo',desc:'Descontado del sueldo'}}});
       save('gastos',f.slice(0,7),{mes:f.slice(0,7),variables:{['ds-'+id]:{ts,fecha:f,tipo:'sueldo',medio:'descuento',monto:v,factura:false,concepto:'Sueldo',empleado:c.nombre,descripcion:'Sueldo - '+c.nombre+' (descontado de su cuenta)'}}});
       toast('Descontado del sueldo de '+c.nombre+': '+money(v));ctaModal('clientes',M.id);return}
