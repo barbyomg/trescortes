@@ -1654,7 +1654,9 @@ function peDatos(){const h=ymd(),m=h.slice(0,7),d0=m+'-01',r=resumen(d0,h),doc=S
   const meds=Object.values(S.compras||{}).filter(c=>c.tipo==='media'&&(c.animal||'Vacuno')==='Vacuno'&&!c.romaneo).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
   const kgMes=meds.filter(c=>c.fecha>=d0&&c.fecha<=h).reduce((t,c)=>t+(+c.kg||0),0),nMed=meds.slice(0,8).reduce((t,c)=>t+((c.medias||[]).length||1),0),kgMed=nMed?meds.slice(0,8).reduce((t,c)=>t+(+c.kg||0),0)/nMed:100;
   const ult=meds[0]||null,precioKg=ult?(+ult.precioKg||(+ult.total/(+ult.kg||1))):0;
-  return {h,m,d0,dm,abiertos,dVta,fijos,chan,otros,ot,ventas,cmv,merma,vac,vacC,kgMes,kgMed,precioKg,ult,items:doc.items||{}}}
+  /* Merma real: la del último recuento (lo que tenía que haber según compras y ventas, menos lo contado; lo que pasó a picada se compensa) sobre lo vendido en esa semana */
+  let mer=null;const RL=recuentosList().filter(x=>x.foto);if(RL.length>1){const W=semanaRec(RL[0].id);if(W){const mc=W.rows.reduce((t,x)=>t+(+x.merC||0),0),vt=W.rows.reduce((t,x)=>t+(+x.ventas||0),0);if(vt>0)mer={pct:mc/vt,monto:mc,ventas:vt,fecha:RL[0].fecha,desde:W.a}}}
+  return {h,m,d0,dm,abiertos,dVta,fijos,chan,otros,ot,ventas,cmv,merma,mer,vac,vacC,kgMes,kgMed,precioKg,ult,items:doc.items||{}}}
 /* Ganancia de una media res con el despiece de la última compra y los precios de hoy */
 function peMedia(D,precioKg,ajuste){const u=D.ult;if(!u||!u.despiece||!(+u.kg>0))return null;const k=D.kgMed/(+u.kg);let lista=0,esc=0,kgU=0;const rows=[];
   Object.entries(u.despiece).forEach(([pid,x])=>{const p=prod(pid);if(!p)return;const kg=(+x.kg||0)*k,pr=(+p.precio||0)*(1+ajuste/100),e=escala(p),pe=e?(+e.precio)*(1+ajuste/100):pr;kgU+=kg;lista+=kg*pr;esc+=kg*pe;rows.push({n:p.nombre,kg,pr,pe,v:kg*pr})});
@@ -1663,7 +1665,7 @@ function peHtml(){const D=peDatos(),u=ui.pe||(ui.pe={});const pk=u.pk!=null&&u.p
   if(!D.ventas)return '<div class="box muted">Todavía no hay ventas este mes para calcular.</div>';
   /* La suba o baja de la media res y de los precios de vacuno cambia el margen de la carne vacuna */
   const vacC=D.vacC*(D.precioKg?pk/D.precioKg:1),vac=D.vac*(1+aj/100),ventas=D.ventas-D.vac+vac,cmv=D.cmv-D.vacC+vacC;
-  const pChan=D.chan/D.ventas,pMer=D.merma/D.ventas,mb=(ventas-cmv)/ventas,contrib=mb-pChan-pMer;
+  const pChan=D.chan/D.ventas,pMer=D.mer?Math.max(0,D.mer.pct):D.merma/D.ventas,mb=(ventas-cmv)/ventas,contrib=mb-pChan-pMer;
   const fijo=D.fijos+D.otros,pe=contrib>0?(fijo+ret)/contrib:Infinity,peDia=pe/D.abiertos;
   const ritmo=D.ventas/D.dVta,proy=ritmo*D.abiertos*(1+(ventas-D.ventas)/D.ventas),ganMes=proy*contrib-fijo-ret;
   const sVac=vac/ventas,rC=vac?vacC/vac:0,medKg=D.kgMed*pk,medPE=medKg?pe*sVac*rC/medKg:0,medMes=D.kgMes/D.kgMed/D.dVta*D.abiertos;
@@ -1688,9 +1690,9 @@ function peHtml(){const D=peDatos(),u=ui.pe||(ui.pe={});const pk=u.pk!=null&&u.p
     <h3>De cada $100 que vendés</h3><div class="tw"><table><tbody>
     <tr><td>Costo de la mercadería</td><td class="n">$ ${(cmv/ventas*100).toFixed(1).replace('.',',')}</td></tr>
     ${pChan?`<tr><td>Alquiler que va con la venta <span class="small muted">(Chan)</span></td><td class="n">$ ${(pChan*100).toFixed(1).replace('.',',')}</td></tr>`:''}
-    ${pMer?`<tr><td>Mermas</td><td class="n">$ ${(pMer*100).toFixed(1).replace('.',',')}</td></tr>`:''}
+    <tr><td>Merma${D.mer?` <span class="small muted">(recuento del ${fdc(D.mer.fecha)}: ${money(D.mer.monto)} sobre ${money(D.mer.ventas)} vendidos)</span>`:' <span class="small muted">(se calcula con el próximo recuento)</span>'}</td><td class="n">$ ${(pMer*100).toFixed(1).replace('.',',')}</td></tr>
     <tr class="tot"><td>Te quedan para gastos y ganancia</td><td class="n">$ ${(contrib*100).toFixed(1).replace('.',',')}</td></tr></tbody></table></div>
-    <p class="small muted">Punto de equilibrio = gastos del mes ÷ lo que te queda de cada peso. ${D.merma?'':'Todavía no hay mermas cargadas este mes. '}Los "otros gastos" son los cargados hasta hoy.</p></div>
+    <p class="small muted">Punto de equilibrio = gastos del mes ÷ lo que te queda de cada peso. ${D.mer?'La merma sale del último recuento: lo que tenía que haber según lo comprado y lo vendido, contra lo que se contó. Lo que pasó a la picada se compensa solo, porque falta en el corte y sobra en la picada. ':'La merma se va a calcular sola cuando hagas el próximo recuento: compara lo comprado y lo vendido contra lo contado. '}Los "otros gastos" son los cargados hasta hoy.</p></div>
    <div><h3 style="margin-top:0">Probá cambios</h3><div class="box" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">
     ${inp('pk','Media res, precio por kg',pk,Math.round(D.precioKg),'Hoy: '+money(D.precioKg))}
     ${inp('aj','Bajar precios de vacuno (%)',aj?-aj:'','0','Ej: 10 si bajás 10% para mover')}
