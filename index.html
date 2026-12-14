@@ -383,6 +383,13 @@ h1{font-weight:600}
   .md-foot,.noprint,.okmark,.success>h2,.success>p,.success>.big-n,.vbig,summary{display:none!important}
   .receipt{background:none}
 }
+.pkbtn{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:42px;text-align:left;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}.pkbtn .pkt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pkov{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
+#pkov .pks{background:var(--bg);color:var(--ink);width:100%;max-width:560px;max-height:88vh;border-radius:18px 18px 0 0;border-top:4px solid var(--acc2,#A3242B);padding:18px 18px 10px;display:flex;flex-direction:column;box-shadow:0 -6px 30px rgba(0,0,0,.3)}
+@media (min-width:700px){#pkov{align-items:center}#pkov .pks{border-radius:14px}}
+#pkov .pkl{overflow:auto;margin-top:6px;flex:1}#pkov .pkl button{display:flex;justify-content:space-between;gap:10px;width:100%;padding:13px 6px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}#pkov .pkl button span{color:var(--muted);text-align:right}#pkov .pkl button.on{background:color-mix(in srgb,var(--acc2,#A3242B) 12%,transparent)}
+#pkov input{width:100%;margin:8px 0 2px}
+td .pkbtn{min-width:150px}
 </style>
 </head>
 <body>
@@ -2910,6 +2917,40 @@ document.addEventListener('keydown',e=>{
     const m=prodList().filter(p=>norm(p.nombre).includes(norm(v)));if(m.length===1){t.value='';ui.q='';refreshTiles();openQty(m[0].id)}}
 });
 boot();
+
+/* ===== Desplegables de productos: en vez de la lista larga del sistema, se abre una lista con botones por categoría y buscador.
+   Funciona con cualquier <select> cuyas opciones sean productos; el select original queda escondido y recibe el valor y el evento change. ===== */
+(function(){
+  const GR=[['Vacuno','Carne'],['Pollo','Pollo'],['Cerdo','Cerdo y embutidos'],['Achuras','Achuras'],['Insumos','Insumos'],['Otros','Otros']];
+  const gr=p=>{const c=p.cat||'';if(typeof esIns==='function'&&esIns(p))return 'Insumos';return c==='Vacuno'?'Vacuno':c==='Pollo'?'Pollo':(c==='Cerdo'||c==='Embutidos')?'Cerdo':c==='Achuras'?'Achuras':'Otros'};
+  const esProdSel=sel=>{if(sel.dataset.pk==='no'||sel.multiple)return false;const ops=[...sel.options].filter(o=>o.value);if(ops.length<6)return false;let n=0;ops.forEach(o=>{if(S.productos&&S.productos[o.value])n++});return n>=ops.length*0.8};
+  const etiqueta=(o,p)=>{let t=(o.textContent||'').trim();const n=(p&&p.nombre)||'';if(n&&t.toLowerCase().indexOf(n.toLowerCase())===0)t=t.slice(n.length).replace(/^[\s·\-—:,(]+/,'').replace(/\)$/,'');return t};
+  function label(sel){const o=sel.options[sel.selectedIndex];if(!o||!o.value)return `<span class="muted">${esc((o&&o.textContent)||'Elegí…')}</span>`;const p=S.productos[o.value];const r=etiqueta(o,p);return `<b style="font-weight:600">${esc(p?p.nombre:o.textContent)}</b>${r?` <span class="muted">· ${esc(r)}</span>`:''}`}
+  function mejorar(sel){if(sel.dataset.pkOk)return;sel.dataset.pkOk='1';const b=document.createElement('button');b.type='button';b.className='pkbtn';b.setAttribute('data-stop','1');
+    const upd=()=>{b.innerHTML=`<span class="pkt">${label(sel)}</span><span aria-hidden="true">▾</span>`;b.disabled=sel.disabled};upd();sel._pkUpd=upd;
+    sel.style.display='none';sel.after(b);b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();abrir(sel)});sel.addEventListener('change',upd)}
+  /* El título sale de para qué es el desplegable: su etiqueta, o la columna de la tabla donde está */
+  function titulo(sel){const lb=sel.closest('label');let t=lb&&lb.querySelector('span')?lb.querySelector('span').textContent:'';
+    if(!t){const td=sel.closest('td');if(td){const tb=td.closest('table'),i=[...td.parentNode.children].indexOf(td),th=tb&&tb.querySelectorAll('thead th')[i];t=th?th.textContent:''}}
+    t=String(t||'').trim();return t&&t.length<40?t:'Elegí un producto'}
+  let cat=null,q='';
+  function abrir(sel){const ops=[...sel.options];const prods=ops.filter(o=>o.value&&S.productos[o.value]).map(o=>({o,p:S.productos[o.value]}));
+    const vacio=ops.find(o=>!o.value);const cur=S.productos[sel.value];const GS=GR.filter(([k])=>prods.some(x=>gr(x.p)===k));
+    cat=cur?gr(cur):(GS.some(([k])=>k===cat)?cat:(GS[0]||[''])[0]);q='';
+    let ov=document.getElementById('pkov');if(ov)ov.remove();ov=document.createElement('div');ov.id='pkov';document.body.appendChild(ov);
+    const cerrar=()=>{ov.remove();document.removeEventListener('keydown',esc_)};const esc_=e=>{if(e.key==='Escape')cerrar()};document.addEventListener('keydown',esc_);
+    const draw=()=>{const qq=norm(q);const L=prods.filter(x=>qq?norm(x.p.nombre).indexOf(qq)>=0:gr(x.p)===cat);
+      ov.innerHTML=`<div class="pks" role="dialog" aria-modal="true"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">${esc(titulo(sel))}</h2><button class="x" data-pk="x" aria-label="Cerrar" style="font-size:26px;background:none;border:0;color:var(--ink);cursor:pointer">×</button></div>
+      <input type="search" placeholder="Buscar…" value="${esc(q)}" data-pk="q" autocomplete="off">
+      ${qq?'':`<div class="chips" style="margin:6px 0 2px">${GS.map(([k,n])=>`<button class="chip ${cat===k?'on':''}" data-pk="c" data-v="${k}">${n} (${prods.filter(x=>gr(x.p)===k).length})</button>`).join('')}</div>`}
+      <div class="pkl">${vacio&&!qq?`<button data-pk="s" data-v="" class="${sel.value?'':'on'}"><b style="font-weight:400" class="muted">${esc(vacio.textContent)}</b><span></span></button>`:''}${L.map(x=>`<button data-pk="s" data-v="${esc(x.o.value)}" class="${sel.value===x.o.value?'on':''}"><b style="font-weight:500">${esc(x.p.nombre)}</b><span>${esc(etiqueta(x.o,x.p))}</span></button>`).join('')||'<p class="muted" style="padding:10px 6px">No hay cortes con ese nombre.</p>'}</div></div>`;
+      const qi=ov.querySelector('[data-pk=q]');qi.addEventListener('input',()=>{q=qi.value;const pos=qi.selectionStart;draw();const n=ov.querySelector('[data-pk=q]');n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}})};
+    ov.addEventListener('click',e=>{e.stopPropagation();const t=e.target.closest('[data-pk]');if(e.target===ov){cerrar();return}if(!t)return;const k=t.dataset.pk;
+      if(k==='x')cerrar();else if(k==='c'){cat=t.dataset.v;draw()}else if(k==='s'){sel.value=t.dataset.v;sel.dispatchEvent(new Event('input',{bubbles:true}));sel.dispatchEvent(new Event('change',{bubbles:true}));if(sel._pkUpd)sel._pkUpd();cerrar()}});
+    draw()}
+  let tm=null;const scan=()=>{tm=null;document.querySelectorAll('select').forEach(sel=>{if(sel.dataset.pkOk){if(sel._pkUpd)sel._pkUpd();return}if(esProdSel(sel))mejorar(sel)})};
+  new MutationObserver(()=>{if(!tm)tm=setTimeout(scan,30)}).observe(document.body,{childList:true,subtree:true});
+})();
 </script>
 </body>
 </html>
