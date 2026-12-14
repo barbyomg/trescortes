@@ -1,5 +1,5 @@
 <!doctype html>
-<!--caja-apk:20261214-1746-->
+<!--caja-apk:20261214-1748-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -737,9 +737,9 @@ function addCombo(id) {
     !p || !(kg > 0) || !(imp > 0) || ui.cart.push({ pid: i.pid, nombre: p.nombre, unidad: p.unidad, cat: p.cat, cant: kg, precio: Math.round(imp / kg), imp, combo: c.id, comboNom: c.nombre });
   }), refreshTiles(), renderCart(), toast("Agregado: " + c.nombre + ", " + money(comboTot(c)), 1800));
 }
-const cartTotal = () => ui.cart.reduce((s, i) => s + itemSub(i), 0), redondeo = (t, medio, mix) => !mix && medio === "efectivo" && t > 100 ? Math.round(t / 100) * 100 - t : 0, totalCobro = () => {
+const cartTotal = () => ui.cart.reduce((s, i) => s + itemSub(i), 0), redondeo = (t) => t > 100 ? Math.round(t / 100) * 100 - t : 0, totalCobro = () => {
   const t = cartTotal();
-  return t + redondeo(t, ui.medio, ui.mix);
+  return t + redondeo(t);
 };
 function renderCart() {
   const c = $("#cartbar");
@@ -748,7 +748,7 @@ function renderCart() {
       c.innerHTML = "", c.className = "";
       return;
     }
-    c.className = "cartbar", c.innerHTML = '<button class="tot" data-a="cobro" ' + (ui.cart.length ? "" : "disabled") + "><span>" + (ui.cart.length ? ui.cart.length + (ui.cart.length === 1 ? " producto" : " productos") + ", toc\xE1 para ver" : "Ticket vac\xEDo") + '</span><b class="num">' + money(cartTotal()) + '</b></button><button class="btn pri" data-a="cobro" ' + (ui.cart.length ? "" : "disabled") + ">Cobrar</button>";
+    c.className = "cartbar", c.innerHTML = '<button class="tot" data-a="cobro" ' + (ui.cart.length ? "" : "disabled") + "><span>" + (ui.cart.length ? ui.cart.length + (ui.cart.length === 1 ? " producto" : " productos") + ", toc\xE1 para ver" : "Ticket vac\xEDo") + '</span><b class="num">' + money(totalCobro()) + '</b></button><button class="btn pri" data-a="cobro" ' + (ui.cart.length ? "" : "disabled") + ">Cobrar</button>";
   }
 }
 function refreshTiles() {
@@ -864,16 +864,16 @@ function openCobro() {
     ui.fact === "A" && !ui.doc && cu && (ui.doc = cu, ui.docNom = cat.clientes[ui.neg].nombre);
   }
   ui.emp && cat.clientes[ui.emp] ? (ui.medio = "cc", ui.mix = null, ui.cliente = ui.emp, ui.cliNom = cat.clientes[ui.emp].nombre, ui.fact = "no", empPrecios(!0)) : ui.emp && (ui.emp = null, empPrecios(!1)), M = { cobro: !0 };
-  const t = cartTotal(), paga = num(ui.paga), cl = Object.keys(cat.clientes).map((id) => [id, cat.clientes[id]]).sort((a, b) => String(a[1].nombre).localeCompare(b[1].nombre)), L = letras(), canFact = serverOn();
+  const tb = cartTotal(), t = tb + redondeo(tb), paga = num(ui.paga), cl = Object.keys(cat.clientes).map((id) => [id, cat.clientes[id]]).sort((a, b) => String(a[1].nombre).localeCompare(b[1].nombre)), L = letras(), canFact = serverOn();
   let h = '<div class="mh"><div><h2>Cobrar</h2></div><button class="x" data-a="close" aria-label="Cerrar">\xD7</button></div><ul class="tk">' + ui.cart.map((i, k) => '<li><div class="t" data-a="edititem" data-k="' + k + '"><b>' + esc(i.nombre) + '</b><span class="num">' + qty(i.cant, i.unidad) + " \xD7 " + money(i.precio) + '</span></div><span class="s num">' + money(itemSub(i)) + '</span><button class="x" data-a="rmitem" data-k="' + k + '" aria-label="Quitar">\xD7</button></li>').join("") + "</ul>" + (() => {
-    const r = redondeo(t, ui.medio, ui.mix);
-    return r ? '<div class="kv muted" style="margin-top:6px"><span>Suma</span><span class="num">' + money(t) + '</span></div><div class="kv muted"><span>Redondeo (efectivo)</span><span class="num">' + (r > 0 ? "+" : "\u2212") + money(Math.abs(r)) + '</span></div><div class="total"><span class="muted">Total a cobrar</span><b class="num">' + money(t + r) + "</b></div>" : '<div class="total"><span class="muted">Total</span><b class="num">' + money(t) + "</b></div>";
+    const r = t - tb;
+    return r ? '<div class="kv muted" style="margin-top:6px"><span>Suma</span><span class="num">' + money(tb) + '</span></div><div class="kv muted"><span>Redondeo</span><span class="num">' + (r > 0 ? "+" : "\u2212") + money(Math.abs(r)) + '</span></div><div class="total"><span class="muted">Total a cobrar</span><b class="num">' + money(t) + "</b></div>" : '<div class="total"><span class="muted">Total</span><b class="num">' + money(t) + "</b></div>";
   })() + (ui.may ? '<div class="lbl">Negocio</div>' + (negocios().length ? '<div class="chips">' + negocios().map((x) => '<button class="chip' + (ui.neg === x[0] ? " on" : "") + '" data-a="negpick" data-v="' + x[0] + '">' + (ui.neg === x[0] ? "\u2713 " : "") + esc(x[1]) + "</button>").join("") + "</div>" : '<p class="small muted">No hay negocios cargados. Se dan de alta en el panel, en Negocios.</p>') : "") + (!ui.may && empleados().length ? '<div class="lbl">Venta a empleado</div><div class="chips">' + empleados().map((x) => '<button class="chip' + (ui.emp === x[0] ? " on" : "") + '" data-a="emppick" data-v="' + x[0] + '">' + (ui.emp === x[0] ? "\u2713 " : "") + esc(x[1]) + "</button>").join("") + "</div>" + (ui.emp ? '<p class="small" style="margin:4px 0 0">Va a la cuenta de <b>' + esc((cat.clientes[ui.emp] || {}).nombre || "") + "</b>, cada corte al precio de empleado." + (ui.cart.some((i) => i.empSin) ? ' <span style="color:var(--bad)">Alg\xFAn corte no tiene costo cargado y va a precio normal.</span>' : "") + "</p>" : "") : "") + (ui.emp ? "" : '<div class="lbl" style="display:flex;justify-content:space-between;align-items:center">Forma de pago<button class="chip ' + (ui.mix ? "on" : "") + '" data-a="mix">' + (ui.mix ? "\u2713 " : "") + 'Combinar medios</button></div><div class="grid3">' + Object.keys(MEDIOS).map((k) => '<button class="' + ((ui.mix ? ui.mix.some((x) => x.medio === k) : ui.medio === k) ? "on" : "") + '" data-a="medio" data-v="' + k + '">' + icon(k, 20) + (ui.may && k === "cc" ? "A cuenta" : MEDIOS[k]) + "</button>").join("") + "</div>");
   if (ui.mix && (h += ui.mix.length ? '<div class="box" style="margin-top:8px">' + ui.mix.map((x, k) => '<div class="mixr"><span>' + MEDIOS[x.medio] + '</span><input class="mixm" data-k="' + k + '" type="number" inputmode="decimal" min="0" value="' + esc(x.monto) + '"><button class="chip" data-a="mixresto" data-k="' + k + '">Resto</button></div>').join("") + '<div class="mixst num" id="mixst">' + mixTxt(t) + "</div></div>" : '<p class="small muted">Toc\xE1 los medios con los que paga y pon\xE9 cu\xE1nto va en cada uno.</p>'), ui.may && (ui.mix ? ui.mix.some((x) => x.medio === "cc") : ui.medio === "cc") ? h += '<p class="small" style="margin:8px 0 0">' + (ui.neg ? "Queda a cuenta de <b>" + esc((cat.clientes[ui.neg] || {}).nombre || "") + "</b>." : '<span style="color:var(--bad)">Eleg\xED el negocio arriba.</span>') + "</p>" : !ui.emp && (ui.mix ? ui.mix.some((x) => x.medio === "cc") : ui.medio === "cc") && (ui.cliente && cat.clientes[ui.cliente] && !ui.cliNom && (ui.cliNom = cat.clientes[ui.cliente].nombre), h += '<label class="f" style="margin-top:8px"><span>Nombre del cliente</span><input id="cli-nom" maxlength="60" placeholder="Escrib\xED el nombre" autocomplete="off" value="' + esc(ui.cliNom || "") + '"></label><div class="chips" id="cli-sug">' + cliSugHtml() + "</div>"), !ui.mix && ui.medio === "efectivo") {
-    const tr = t + redondeo(t, ui.medio, ui.mix);
+    const tr = t;
     h += '<div class="lbl">Paga con</div><div class="bills">' + billsFor(tr).map((b) => '<button class="chip ' + (paga === b ? "on" : "") + '" data-a="paga" data-v="' + b + '">' + (b === tr ? "Justo" : money(b)) + "</button>").join("") + '<input id="paga" type="number" inputmode="decimal" placeholder="Otro" value="' + esc(ui.paga) + '"></div><div class="vuelto num" id="vuelto">' + vueltoTxt(tr, paga) + "</div>";
   }
-  ui.emp || (h += '<div class="lbl">Comprobante</div><div class="seg"><button class="' + (ui.fact === "no" ? "on" : "") + '" data-a="fact" data-v="no">Solo registrar</button>' + L.map((l) => '<button class="fac ' + (ui.fact === l ? "on" : "") + '" data-a="fact" data-v="' + l + '" ' + (canFact ? "" : "disabled") + ">Factura " + l + "</button>").join("") + "</div>", canFact ? ui.fact === "no" && (h += '<p class="small muted">Queda registrada y se imprime un ticket interno. Si despu\xE9s te piden factura, la emit\xEDs desde Ventas.</p>') : h += '<p class="small muted">Para facturar, conect\xE1 el equipo al servidor desde Ajustes.</p>', ui.fact === "A" && (h += '<label class="f" style="margin-top:10px"><span>CUIT del cliente</span><input id="doc" inputmode="numeric" maxlength="13" value="' + esc(ui.doc) + '" placeholder="20123456789"></label><label class="f"><span>Raz\xF3n social</span><input id="docnom" value="' + esc(ui.docNom) + '"></label>'), (ui.fact === "B" || ui.fact === "C") && (h += '<label class="f" style="margin-top:10px"><span>DNI o CUIT del cliente (opcional)</span><input id="doc" inputmode="numeric" maxlength="13" value="' + esc(ui.doc) + '"></label>')), h += '<div style="margin-top:14px"><button class="btn pri big" data-a="confirmar">' + (ui.fact === "no" ? "Registrar" : "Facturar") + " " + money(t + redondeo(t, ui.medio, ui.mix)) + "</button></div>", openModal(h);
+  ui.emp || (h += '<div class="lbl">Comprobante</div><div class="seg"><button class="' + (ui.fact === "no" ? "on" : "") + '" data-a="fact" data-v="no">Solo registrar</button>' + L.map((l) => '<button class="fac ' + (ui.fact === l ? "on" : "") + '" data-a="fact" data-v="' + l + '" ' + (canFact ? "" : "disabled") + ">Factura " + l + "</button>").join("") + "</div>", canFact ? ui.fact === "no" && (h += '<p class="small muted">Queda registrada y se imprime un ticket interno. Si despu\xE9s te piden factura, la emit\xEDs desde Ventas.</p>') : h += '<p class="small muted">Para facturar, conect\xE1 el equipo al servidor desde Ajustes.</p>', ui.fact === "A" && (h += '<label class="f" style="margin-top:10px"><span>CUIT del cliente</span><input id="doc" inputmode="numeric" maxlength="13" value="' + esc(ui.doc) + '" placeholder="20123456789"></label><label class="f"><span>Raz\xF3n social</span><input id="docnom" value="' + esc(ui.docNom) + '"></label>'), (ui.fact === "B" || ui.fact === "C") && (h += '<label class="f" style="margin-top:10px"><span>DNI o CUIT del cliente (opcional)</span><input id="doc" inputmode="numeric" maxlength="13" value="' + esc(ui.doc) + '"></label>')), h += '<div style="margin-top:14px"><button class="btn pri big" data-a="confirmar">' + (ui.fact === "no" ? "Registrar" : "Facturar") + " " + money(t) + "</button></div>", openModal(h);
 }
 const normNom = (n) => String(n || "").trim().replace(/\s+/g, " ").toLowerCase();
 function cliPorNombre(n) {
@@ -922,7 +922,7 @@ async function confirmar() {
     toast("La Caja " + efDestino() + " no tiene el turno abierto."), render();
     return;
   }
-  const t = cartTotal();
+  const tb = cartTotal(), t = tb + redondeo(tb);
   let pagos = null, medio = ui.medio, vueltoMix = 0;
   if (ui.mix) {
     const ps = ui.mix.map((x) => ({ medio: x.medio, monto: Math.round(num(x.monto)) })).filter((x) => x.monto > 0);
@@ -966,7 +966,7 @@ async function confirmar() {
       clientesPend[nid] = { id: nid, nombre: nn, tel: "" }, LS.set("clientesPend", clientesPend), cat.clientes[nid] = { nombre: nn, tel: "", pend: !0 }, LS.set("catalog", cat), ui.cliente = nid;
     }
   }
-  const red = pagos ? 0 : redondeo(t, medio, null), docEl = $("#doc"), doc = docEl ? docEl.value.replace(/\D/g, "") : "";
+  const red = t - tb, docEl = $("#doc"), doc = docEl ? docEl.value.replace(/\D/g, "") : "";
   if (ui.fact === "A" && !cuitOk(doc)) {
     toast("El CUIT no es v\xE1lido. Revisalo.");
     return;
@@ -983,7 +983,7 @@ async function confirmar() {
     ts,
     fecha: ymd(new Date(ts)),
     items: ui.cart.map((i) => ({ pid: i.pid, nombre: i.nombre, unidad: i.unidad, cat: i.cat, cant: r3(i.cant), precio: i.precio, sub: itemSub(i), imp: i.imp != null, oferta: !!i.oferta, escala: !!i.escala, combo: i.combo || void 0 })),
-    total: t + red,
+    total: t,
     redondeo: red || void 0,
     medio,
     pagos: pagos || void 0,
@@ -1806,18 +1806,18 @@ const ACT = {
       const i = ui.mix.findIndex((x) => x.medio === k);
       if (i >= 0) ui.mix.splice(i, 1);
       else {
-        const r = Math.round(cartTotal() - mixSum());
+        const r = Math.round(totalCobro() - mixSum());
         ui.mix.push({ medio: k, monto: r > 0 ? String(r) : "" });
       }
     } else ui.medio = k;
     openCobro();
   },
   mix: () => {
-    keepInputs(), ui.mix = ui.mix ? null : [{ medio: ui.medio, monto: String(cartTotal()) }], openCobro();
+    keepInputs(), ui.mix = ui.mix ? null : [{ medio: ui.medio, monto: String(totalCobro()) }], openCobro();
   },
   mixresto: (el) => {
     keepInputs();
-    const k = +el.dataset.k, o = ui.mix.reduce((s, x, i) => i === k ? s : s + num(x.monto), 0), r = Math.round(cartTotal() - o);
+    const k = +el.dataset.k, o = ui.mix.reduce((s, x, i) => i === k ? s : s + num(x.monto), 0), r = Math.round(totalCobro() - o);
     ui.mix[k].monto = r > 0 ? String(r) : "", openCobro();
   },
   paga: (el) => {
@@ -2149,7 +2149,7 @@ Object.assign(ACT, {
     const x = ui.mix[+t.dataset.k];
     x && (x.monto = t.value);
     const st = $("#mixst");
-    st && (st.innerHTML = mixTxt(cartTotal()));
+    st && (st.innerHTML = mixTxt(totalCobro()));
     return;
   }
   if (t.id === "paga") {
