@@ -1,5 +1,5 @@
 <!doctype html>
-<!--caja-apk:20261212-1247-->
+<!--caja-apk:20261214-1454-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -202,6 +202,7 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600;padding:8px 0
 #printjob .plogo svg{height:100%;width:auto}#printjob .plogo{--acc2:#000}
 @media print{body.pjob>*{display:none!important}body.pjob #printjob{display:block!important;font:13px/1.35 monospace;white-space:pre;color:#000}}
 .cbrows{display:flex;flex-direction:column;gap:10px;margin:12px 0}.cbr{display:grid;grid-template-columns:1fr 110px 120px;gap:8px;align-items:end;padding:10px 0;border-bottom:1px dashed var(--line)}.cbn{display:flex;flex-direction:column;gap:2px;align-self:center}.cbf{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}.cbf input{font-size:20px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);width:100%;box-sizing:border-box;text-align:right;font-family:var(--fd)}.cbtot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;margin:6px 0 14px}.cbtot b{font-size:30px;color:var(--accent)}@media(max-width:480px){.cbr{grid-template-columns:1fr 1fr}.cbn{grid-column:1/-1}}
+.maybar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px}.maybar .chip{border-color:var(--accent);font-weight:700}.maybar.on{background:color-mix(in srgb,var(--accent) 10%,transparent);border:1px solid var(--accent);border-radius:12px;padding:8px 10px}.maybar span{font-size:13px;color:var(--muted)}
 </style>
 <style>.cartbar{padding-bottom:calc(10px + env(safe-area-inset-bottom))}main{padding-bottom:calc(100px + env(safe-area-inset-bottom))}.md{padding-bottom:calc(18px + env(safe-area-inset-bottom))}.toast{bottom:calc(92px + env(safe-area-inset-bottom))}</style></head>
 <body>
@@ -327,13 +328,15 @@ function cfg() {
   return { nombre: c.nombre || "Mi carnicer\xEDa", cuit: c.cuit || "", direccion: c.direccion || "", condicion: c.condicion || "RI", iva: Object.assign({}, DEF_IVA, c.iva || {}), razon: c.razon || c.nombre || "", iibbNro: c.iibbNro || "", inicioAct: c.inicioAct || "" };
 }
 function enOferta(p) {
+  if (ui.may) return !1;
   const o = p && p.oferta;
   return !!(o && +o.precio > 0 && (!o.hasta || o.hasta >= ymd()));
 }
 function precioEf(p) {
-  return enOferta(p) ? +p.oferta.precio : +p.precio || 0;
+  return ui.may && p && +p.precioMay > 0 ? +p.precioMay : enOferta(p) ? +p.oferta.precio : +p.precio || 0;
 }
 function escala(p) {
+  if (ui.may) return null;
   const e = p && p.escala;
   return e && +e.desde > 0 && +e.precio > 0 && +e.precio < precioEf(p) ? { desde: +e.desde, precio: +e.precio } : null;
 }
@@ -642,8 +645,12 @@ function venderHtml() {
   const all = prodList();
   if (!all.length) return '<div class="empty"><div class="toro">' + TORO + "</div><h2>Sin productos</h2><p>" + (serverOn() ? "Revis\xE1 la conexi\xF3n o pedile al administrador que cargue el cat\xE1logo." : "Configur\xE1 el servidor en el bot\xF3n de ajustes, o carg\xE1 productos de prueba.") + "</p>" + (serverOn() ? '<button class="btn" data-a="sync">Reintentar</button>' : '<button class="btn pri" data-a="demo">Cargar productos de prueba</button>') + "</div>";
   ui.cat === "Ofertas" && !all.some((p) => enOferta(p)) && (ui.cat = "Todos"), ui.cat === "Combos" && !combosCaja().length && (ui.cat = "Todos");
-  const cl = ["Todos"].concat(combosCaja().length ? ["Combos"] : [], all.some((p) => enOferta(p)) ? ["Ofertas"] : [], cats().filter((c) => all.some((p) => p.cat === c)));
-  return all.some((p) => catIdx(p.cat) === 999) && cl.push("Otros"), '<div class="search">' + icon("search") + '<input id="q" type="search" placeholder="Buscar o escanear etiqueta" value="' + esc(ui.q) + '" autocomplete="off"></div><div class="chips">' + cl.map((c) => '<button class="chip ' + (ui.cat === c ? "on" : "") + '" data-a="cat" data-v="' + esc(c) + '"' + (c === "Ofertas" || c === "Combos" ? ' style="border-color:var(--accent);font-weight:700"' : "") + ">" + (c === "Ofertas" ? "Ofertas de hoy" : esc(c)) + "</button>").join("") + '</div><div class="tags" id="tags">' + tilesHtml() + "</div>";
+  const hayMay = all.some((p) => +p.precioMay > 0);
+  hayMay || (ui.may = !1);
+  const vis = ui.may ? all.filter((p) => +p.precioMay > 0) : all;
+  ui.may && (ui.cat === "Combos" || ui.cat === "Ofertas") && (ui.cat = "Todos");
+  const cl = ["Todos"].concat(!ui.may && combosCaja().length ? ["Combos"] : [], vis.some((p) => enOferta(p)) ? ["Ofertas"] : [], cats().filter((c) => vis.some((p) => p.cat === c)));
+  return vis.some((p) => catIdx(p.cat) === 999) && cl.push("Otros"), '<div class="search">' + icon("search") + '<input id="q" type="search" placeholder="Buscar o escanear etiqueta" value="' + esc(ui.q) + '" autocomplete="off"></div>' + (hayMay ? '<div class="maybar' + (ui.may ? " on" : "") + '"><button class="chip' + (ui.may ? " on" : "") + '" data-a="maytog">' + (ui.may ? "\u2713 " : "") + "Venta por mayor</button>" + (ui.may ? "<span>Solo los cortes con precio por mayor. Al cobrar eleg\xEDs el negocio.</span>" : "") + "</div>" : "") + '<div class="chips">' + cl.map((c) => '<button class="chip ' + (ui.cat === c ? "on" : "") + '" data-a="cat" data-v="' + esc(c) + '"' + (c === "Ofertas" || c === "Combos" ? ' style="border-color:var(--accent);font-weight:700"' : "") + ">" + (c === "Ofertas" ? "Ofertas de hoy" : esc(c)) + "</button>").join("") + '</div><div class="tags" id="tags">' + tilesHtml() + "</div>";
 }
 function combosCaja() {
   const cs = ((cat.config || {}).negocio || {}).combos || {};
@@ -671,8 +678,8 @@ function tilesHtml() {
   ui.cart.forEach((i) => {
     inc[i.pid] = (inc[i.pid] || 0) + i.cant;
   });
-  const ps = prodList().filter((p) => (ui.cat === "Todos" || ui.cat === "Ofertas" && enOferta(p) || p.cat === ui.cat || ui.cat === "Otros" && catIdx(p.cat) === 999) && (!q || norm(p.nombre).indexOf(q) >= 0 || String(p.plu || "") === q));
-  return ps.length ? ps.map((p) => '<button class="tag ' + (inc[p.id] ? "in" : "") + (enOferta(p) ? " of" : "") + '" data-a="pick" data-id="' + p.id + '">' + (inc[p.id] ? '<span class="incart">' + qty(inc[p.id], p.unidad) + "</span>" : "") + '<span class="tag-n">' + esc(p.nombre) + "</span>" + (enOferta(p) ? '<span class="tag-of">Oferta <s>' + money(p.precio) + "</s></span>" : "") + (escala(p) ? '<span class="tag-esc">' + escTxt(p) + "</span>" : "") + '<span class="tag-p">' + money(precioEf(p)) + "<small>" + (p.unidad === "u" ? "c/u" : "kg") + "</small></span></button>").join("") : '<div class="empty" style="width:100%">Nada coincide con la b\xFAsqueda.</div>';
+  const ps = prodList().filter((p) => (!ui.may || +p.precioMay > 0) && (ui.cat === "Todos" || ui.cat === "Ofertas" && enOferta(p) || p.cat === ui.cat || ui.cat === "Otros" && catIdx(p.cat) === 999) && (!q || norm(p.nombre).indexOf(q) >= 0 || String(p.plu || "") === q));
+  return ps.length ? ps.map((p) => '<button class="tag ' + (inc[p.id] ? "in" : "") + (enOferta(p) ? " of" : "") + '" data-a="pick" data-id="' + p.id + '">' + (inc[p.id] ? '<span class="incart">' + qty(inc[p.id], p.unidad) + "</span>" : "") + '<span class="tag-n">' + esc(p.nombre) + "</span>" + (enOferta(p) ? '<span class="tag-of">Oferta <s>' + money(p.precio) + "</s></span>" : "") + (escala(p) ? '<span class="tag-esc">' + escTxt(p) + "</span>" : "") + (ui.may ? '<span class="tag-of">P\xFAblico <s>' + money(p.precio) + "</s></span>" : "") + '<span class="tag-p">' + money(precioEf(p)) + "<small>" + (p.unidad === "u" ? "c/u" : "kg") + "</small></span></button>").join("") : '<div class="empty" style="width:100%">Nada coincide con la b\xFAsqueda.</div>';
 }
 function openCombo(id) {
   const c = combosCaja().find((x) => x.id === id);
@@ -798,6 +805,16 @@ function qAdd() {
   }
   ui.cart.push({ pid, nombre: p.nombre, unidad: p.unidad, cat: p.cat, cant, precio: d.precio, imp, oferta: enOferta(p) && !d.esc, escala: d.esc }), refreshTiles();
 }
+function negocios() {
+  return Object.keys(cat.clientes).filter((id) => cat.clientes[id].negocio).map((id) => [id, cat.clientes[id].nombre]).sort((a, b) => String(a[1]).localeCompare(b[1]));
+}
+function mayTog() {
+  if (ui.cart.length) {
+    toast("Cobr\xE1 o vaci\xE1 el ticket antes de cambiar a " + (ui.may ? "venta al p\xFAblico" : "venta por mayor") + ".");
+    return;
+  }
+  ui.may = !ui.may, ui.neg = null, ui.cat = "Todos", render();
+}
 function empleados() {
   return Object.keys(cat.clientes).filter((id) => cat.clientes[id].empleado).map((id) => [id, cat.clientes[id].nombre]).sort((a, b) => String(a[1]).localeCompare(b[1]));
 }
@@ -838,10 +855,15 @@ function openCobro() {
     closeModal();
     return;
   }
-  ui.fact === null && (ui.fact = caja.defFact === "si" && serverOn() ? letras()[0] : "no"), ui.emp && cat.clientes[ui.emp] ? (ui.medio = "cc", ui.mix = null, ui.cliente = ui.emp, ui.cliNom = cat.clientes[ui.emp].nombre, ui.fact = "no", empPrecios(!0)) : ui.emp && (ui.emp = null, empPrecios(!1)), M = { cobro: !0 };
+  if (ui.fact === null && (ui.fact = caja.defFact === "si" && serverOn() ? letras()[0] : "no"), ui.may && (ui.emp = null, ui.neg && cat.clientes[ui.neg])) {
+    ui.medio === "cc" && (ui.cliente = ui.neg, ui.cliNom = cat.clientes[ui.neg].nombre);
+    const cu = String(cat.clientes[ui.neg].cuit || "");
+    ui.fact === "A" && !ui.doc && cu && (ui.doc = cu, ui.docNom = cat.clientes[ui.neg].nombre);
+  }
+  ui.emp && cat.clientes[ui.emp] ? (ui.medio = "cc", ui.mix = null, ui.cliente = ui.emp, ui.cliNom = cat.clientes[ui.emp].nombre, ui.fact = "no", empPrecios(!0)) : ui.emp && (ui.emp = null, empPrecios(!1)), M = { cobro: !0 };
   const t = cartTotal(), paga = num(ui.paga), cl = Object.keys(cat.clientes).map((id) => [id, cat.clientes[id]]).sort((a, b) => String(a[1].nombre).localeCompare(b[1].nombre)), L = letras(), canFact = serverOn();
-  let h = '<div class="mh"><div><h2>Cobrar</h2></div><button class="x" data-a="close" aria-label="Cerrar">\xD7</button></div><ul class="tk">' + ui.cart.map((i, k) => '<li><div class="t" data-a="edititem" data-k="' + k + '"><b>' + esc(i.nombre) + '</b><span class="num">' + qty(i.cant, i.unidad) + " \xD7 " + money(i.precio) + '</span></div><span class="s num">' + money(itemSub(i)) + '</span><button class="x" data-a="rmitem" data-k="' + k + '" aria-label="Quitar">\xD7</button></li>').join("") + '</ul><div class="total"><span class="muted">Total</span><b class="num">' + money(t) + "</b></div>" + (empleados().length ? '<div class="lbl">Venta a empleado</div><div class="chips">' + empleados().map((x) => '<button class="chip' + (ui.emp === x[0] ? " on" : "") + '" data-a="emppick" data-v="' + x[0] + '">' + (ui.emp === x[0] ? "\u2713 " : "") + esc(x[1]) + "</button>").join("") + "</div>" + (ui.emp ? '<p class="small" style="margin:4px 0 0">Va a la cuenta de <b>' + esc((cat.clientes[ui.emp] || {}).nombre || "") + "</b>, cada corte al precio de empleado." + (ui.cart.some((i) => i.empSin) ? ' <span style="color:var(--bad)">Alg\xFAn corte no tiene costo cargado y va a precio normal.</span>' : "") + "</p>" : "") : "") + (ui.emp ? "" : '<div class="lbl" style="display:flex;justify-content:space-between;align-items:center">Forma de pago<button class="chip ' + (ui.mix ? "on" : "") + '" data-a="mix">' + (ui.mix ? "\u2713 " : "") + 'Combinar medios</button></div><div class="grid3">' + Object.keys(MEDIOS).map((k) => '<button class="' + ((ui.mix ? ui.mix.some((x) => x.medio === k) : ui.medio === k) ? "on" : "") + '" data-a="medio" data-v="' + k + '">' + icon(k, 20) + MEDIOS[k] + "</button>").join("") + "</div>");
-  ui.mix && (h += ui.mix.length ? '<div class="box" style="margin-top:8px">' + ui.mix.map((x, k) => '<div class="mixr"><span>' + MEDIOS[x.medio] + '</span><input class="mixm" data-k="' + k + '" type="number" inputmode="decimal" min="0" value="' + esc(x.monto) + '"><button class="chip" data-a="mixresto" data-k="' + k + '">Resto</button></div>').join("") + '<div class="mixst num" id="mixst">' + mixTxt(t) + "</div></div>" : '<p class="small muted">Toc\xE1 los medios con los que paga y pon\xE9 cu\xE1nto va en cada uno.</p>'), !ui.emp && (ui.mix ? ui.mix.some((x) => x.medio === "cc") : ui.medio === "cc") && (ui.cliente && cat.clientes[ui.cliente] && !ui.cliNom && (ui.cliNom = cat.clientes[ui.cliente].nombre), h += '<label class="f" style="margin-top:8px"><span>Nombre del cliente</span><input id="cli-nom" maxlength="60" placeholder="Escrib\xED el nombre" autocomplete="off" value="' + esc(ui.cliNom || "") + '"></label><div class="chips" id="cli-sug">' + cliSugHtml() + "</div>"), !ui.mix && ui.medio === "efectivo" && (h += '<div class="lbl">Paga con</div><div class="bills">' + billsFor(t).map((b) => '<button class="chip ' + (paga === b ? "on" : "") + '" data-a="paga" data-v="' + b + '">' + (b === t ? "Justo" : money(b)) + "</button>").join("") + '<input id="paga" type="number" inputmode="decimal" placeholder="Otro" value="' + esc(ui.paga) + '"></div><div class="vuelto num" id="vuelto">' + vueltoTxt(t, paga) + "</div>"), ui.emp || (h += '<div class="lbl">Comprobante</div><div class="seg"><button class="' + (ui.fact === "no" ? "on" : "") + '" data-a="fact" data-v="no">Solo registrar</button>' + L.map((l) => '<button class="fac ' + (ui.fact === l ? "on" : "") + '" data-a="fact" data-v="' + l + '" ' + (canFact ? "" : "disabled") + ">Factura " + l + "</button>").join("") + "</div>", canFact ? ui.fact === "no" && (h += '<p class="small muted">Queda registrada y se imprime un ticket interno. Si despu\xE9s te piden factura, la emit\xEDs desde Ventas.</p>') : h += '<p class="small muted">Para facturar, conect\xE1 el equipo al servidor desde Ajustes.</p>', ui.fact === "A" && (h += '<label class="f" style="margin-top:10px"><span>CUIT del cliente</span><input id="doc" inputmode="numeric" maxlength="13" value="' + esc(ui.doc) + '" placeholder="20123456789"></label><label class="f"><span>Raz\xF3n social</span><input id="docnom" value="' + esc(ui.docNom) + '"></label>'), (ui.fact === "B" || ui.fact === "C") && (h += '<label class="f" style="margin-top:10px"><span>DNI o CUIT del cliente (opcional)</span><input id="doc" inputmode="numeric" maxlength="13" value="' + esc(ui.doc) + '"></label>')), h += '<div style="margin-top:14px"><button class="btn pri big" data-a="confirmar">' + (ui.fact === "no" ? "Registrar" : "Facturar") + " " + money(t) + "</button></div>", openModal(h);
+  let h = '<div class="mh"><div><h2>Cobrar</h2></div><button class="x" data-a="close" aria-label="Cerrar">\xD7</button></div><ul class="tk">' + ui.cart.map((i, k) => '<li><div class="t" data-a="edititem" data-k="' + k + '"><b>' + esc(i.nombre) + '</b><span class="num">' + qty(i.cant, i.unidad) + " \xD7 " + money(i.precio) + '</span></div><span class="s num">' + money(itemSub(i)) + '</span><button class="x" data-a="rmitem" data-k="' + k + '" aria-label="Quitar">\xD7</button></li>').join("") + '</ul><div class="total"><span class="muted">Total</span><b class="num">' + money(t) + "</b></div>" + (ui.may ? '<div class="lbl">Negocio</div>' + (negocios().length ? '<div class="chips">' + negocios().map((x) => '<button class="chip' + (ui.neg === x[0] ? " on" : "") + '" data-a="negpick" data-v="' + x[0] + '">' + (ui.neg === x[0] ? "\u2713 " : "") + esc(x[1]) + "</button>").join("") + "</div>" : '<p class="small muted">No hay negocios cargados. Se dan de alta en el panel, en Negocios.</p>') : "") + (!ui.may && empleados().length ? '<div class="lbl">Venta a empleado</div><div class="chips">' + empleados().map((x) => '<button class="chip' + (ui.emp === x[0] ? " on" : "") + '" data-a="emppick" data-v="' + x[0] + '">' + (ui.emp === x[0] ? "\u2713 " : "") + esc(x[1]) + "</button>").join("") + "</div>" + (ui.emp ? '<p class="small" style="margin:4px 0 0">Va a la cuenta de <b>' + esc((cat.clientes[ui.emp] || {}).nombre || "") + "</b>, cada corte al precio de empleado." + (ui.cart.some((i) => i.empSin) ? ' <span style="color:var(--bad)">Alg\xFAn corte no tiene costo cargado y va a precio normal.</span>' : "") + "</p>" : "") : "") + (ui.emp ? "" : '<div class="lbl" style="display:flex;justify-content:space-between;align-items:center">Forma de pago<button class="chip ' + (ui.mix ? "on" : "") + '" data-a="mix">' + (ui.mix ? "\u2713 " : "") + 'Combinar medios</button></div><div class="grid3">' + Object.keys(MEDIOS).map((k) => '<button class="' + ((ui.mix ? ui.mix.some((x) => x.medio === k) : ui.medio === k) ? "on" : "") + '" data-a="medio" data-v="' + k + '">' + icon(k, 20) + (ui.may && k === "cc" ? "A cuenta" : MEDIOS[k]) + "</button>").join("") + "</div>");
+  ui.mix && (h += ui.mix.length ? '<div class="box" style="margin-top:8px">' + ui.mix.map((x, k) => '<div class="mixr"><span>' + MEDIOS[x.medio] + '</span><input class="mixm" data-k="' + k + '" type="number" inputmode="decimal" min="0" value="' + esc(x.monto) + '"><button class="chip" data-a="mixresto" data-k="' + k + '">Resto</button></div>').join("") + '<div class="mixst num" id="mixst">' + mixTxt(t) + "</div></div>" : '<p class="small muted">Toc\xE1 los medios con los que paga y pon\xE9 cu\xE1nto va en cada uno.</p>'), ui.may && (ui.mix ? ui.mix.some((x) => x.medio === "cc") : ui.medio === "cc") ? h += '<p class="small" style="margin:8px 0 0">' + (ui.neg ? "Queda a cuenta de <b>" + esc((cat.clientes[ui.neg] || {}).nombre || "") + "</b>." : '<span style="color:var(--bad)">Eleg\xED el negocio arriba.</span>') + "</p>" : !ui.emp && (ui.mix ? ui.mix.some((x) => x.medio === "cc") : ui.medio === "cc") && (ui.cliente && cat.clientes[ui.cliente] && !ui.cliNom && (ui.cliNom = cat.clientes[ui.cliente].nombre), h += '<label class="f" style="margin-top:8px"><span>Nombre del cliente</span><input id="cli-nom" maxlength="60" placeholder="Escrib\xED el nombre" autocomplete="off" value="' + esc(ui.cliNom || "") + '"></label><div class="chips" id="cli-sug">' + cliSugHtml() + "</div>"), !ui.mix && ui.medio === "efectivo" && (h += '<div class="lbl">Paga con</div><div class="bills">' + billsFor(t).map((b) => '<button class="chip ' + (paga === b ? "on" : "") + '" data-a="paga" data-v="' + b + '">' + (b === t ? "Justo" : money(b)) + "</button>").join("") + '<input id="paga" type="number" inputmode="decimal" placeholder="Otro" value="' + esc(ui.paga) + '"></div><div class="vuelto num" id="vuelto">' + vueltoTxt(t, paga) + "</div>"), ui.emp || (h += '<div class="lbl">Comprobante</div><div class="seg"><button class="' + (ui.fact === "no" ? "on" : "") + '" data-a="fact" data-v="no">Solo registrar</button>' + L.map((l) => '<button class="fac ' + (ui.fact === l ? "on" : "") + '" data-a="fact" data-v="' + l + '" ' + (canFact ? "" : "disabled") + ">Factura " + l + "</button>").join("") + "</div>", canFact ? ui.fact === "no" && (h += '<p class="small muted">Queda registrada y se imprime un ticket interno. Si despu\xE9s te piden factura, la emit\xEDs desde Ventas.</p>') : h += '<p class="small muted">Para facturar, conect\xE1 el equipo al servidor desde Ajustes.</p>', ui.fact === "A" && (h += '<label class="f" style="margin-top:10px"><span>CUIT del cliente</span><input id="doc" inputmode="numeric" maxlength="13" value="' + esc(ui.doc) + '" placeholder="20123456789"></label><label class="f"><span>Raz\xF3n social</span><input id="docnom" value="' + esc(ui.docNom) + '"></label>'), (ui.fact === "B" || ui.fact === "C") && (h += '<label class="f" style="margin-top:10px"><span>DNI o CUIT del cliente (opcional)</span><input id="doc" inputmode="numeric" maxlength="13" value="' + esc(ui.doc) + '"></label>')), h += '<div style="margin-top:14px"><button class="btn pri big" data-a="confirmar">' + (ui.fact === "no" ? "Registrar" : "Facturar") + " " + money(t) + "</button></div>", openModal(h);
 }
 const normNom = (n) => String(n || "").trim().replace(/\s+/g, " ").toLowerCase();
 function cliPorNombre(n) {
@@ -915,7 +937,13 @@ async function confirmar() {
     ok.length === 1 ? medio = ok[0].medio : (medio = "mixto", pagos = ok);
   }
   const hayCC = pagos ? pagos.some((x) => x.medio === "cc") : medio === "cc";
-  if (hayCC) {
+  if (ui.may && !(ui.neg && cat.clientes[ui.neg])) {
+    toast("Eleg\xED a qu\xE9 negocio le vend\xE9s.");
+    return;
+  }
+  if (ui.may && hayCC)
+    ui.cliente = ui.neg;
+  else if (hayCC) {
     const nn = String(ui.cliNom || "").trim().replace(/\s+/g, " ");
     if ((!ui.cliente || normNom((cat.clientes[ui.cliente] || {}).nombre) !== normNom(nn)) && (ui.cliente = cliPorNombre(nn)), !ui.cliente) {
       if (nn.length < 2) {
@@ -951,12 +979,14 @@ async function confirmar() {
     cliente: hayCC ? ui.cliente : "",
     factura: ui.fact,
     empleado: !!ui.emp || void 0,
+    mayor: ui.may ? !0 : void 0,
+    negocio: ui.may ? ui.neg : void 0,
     doc: doc ? { tipo: doc.length === 11 ? "CUIT" : "DNI", nro: doc, nombre: ($("#docnom") || {}).value || "" } : null,
     usuario: sess && sess.user ? sess.user.email : "",
     sync: serverOn() ? "pend" : "local",
     fiscal: { estado: ui.fact === "no" ? "no" : "pendiente" }
   }, paga = num(ui.paga), vuelto = ui.mix ? vueltoMix : v.medio === "efectivo" && paga > t ? paga - t : 0;
-  if (ventas[v.id] = v, serverOn() && outbox.push(v.id), saveVentas(), ui.cart = [], ui.paga = "", ui.medio = "efectivo", ui.mix = null, ui.cliente = "", ui.cliNom = "", ui.fact = null, ui.doc = "", ui.docNom = "", ui.emp = null, refreshTiles(), v.factura === "no" || !serverOn()) {
+  if (ventas[v.id] = v, serverOn() && outbox.push(v.id), saveVentas(), ui.cart = [], ui.paga = "", ui.medio = "efectivo", ui.mix = null, ui.cliente = "", ui.cliNom = "", ui.fact = null, ui.doc = "", ui.docNom = "", ui.emp = null, ui.neg = null, refreshTiles(), v.factura === "no" || !serverOn()) {
     showDone(v, vuelto), serverOn() && sync();
     return;
   }
@@ -1533,6 +1563,10 @@ const ACT = {
       g = { id: "g" + caja.num + "-" + uid(), ts: Date.now(), monto: m, desc: d, factura: ui.gFact, medio: ui.gMedio, sync: serverOn() ? "pend" : "local" };
     }
     gastos[g.id] = g, saveGastos(), ui.gFact = null, ui.gMedio = "caja", ui.gEmp = "", ui.gFijo = "", ui.gConc = "", ui.gIns = "", ui.gCant = "", ui.gRows = null, toast((T ? (ui.gTipo === "mercaderia" ? "Compra a " : "Pago a ") + (g.empleado || g.propietario || g.proveedor) : "Gasto") + " guardado: " + money(m) + "."), renderBody(), sync();
+  },
+  maytog: () => mayTog(),
+  negpick: (el) => {
+    keepInputs(), ui.neg = ui.neg === el.dataset.v ? null : el.dataset.v, !ui.neg && ui.medio === "cc" && (ui.cliente = "", ui.cliNom = ""), openCobro();
   },
   emppick: (el) => {
     keepInputs();
