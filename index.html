@@ -1644,6 +1644,67 @@ function ganComprasHtml(){const all=ganCompras();if(!all.length)return `<div cla
       return `<tr><td>${esc(p.nombre||'')}<br><span class="small muted">${money(l.pu)} el ${u==='u'?'u':'kg'}</span></td><td class="n">${qty(r3(l.kg),u)}</td><td class="n">${qty(r3(l.vend),u)}${l.elab>0.0005?`<br><span class="small muted">+${qty(r3(l.elab),u)} a elaborados</span>`:''}${l.mer>0.0005?`<br><span class="small neg-v">${qty(r3(l.mer),u)} merma</span>`:''}</td><td class="n">${money(l.ing)}</td><td class="n ${g<0?'neg-v':''}"><b>${money(g)}</b>${l.vend>0.0005?`<br><span class="small muted">${pct(l.ing?g/l.ing:NaN)}</span>`:''}</td><td class="n">${l.rest>0.05?qty(r3(l.rest),u):'<span class="muted">—</span>'}</td></tr>`}).join('')}</tbody></table></div></div>`}).join('')}`}
 /* Compras vs ventas de la semana (lunes a domingo), por grupo: media res contra carne vacuna, cajones contra pollo, etc. */
 const CVV_G=[['Vacuno','Carne vacuna'],['Pollo','Pollo'],['Cerdo','Cerdo'],['Embutidos','Embutidos'],['Achuras','Achuras'],['Otros','Otros'],['Insumos','Insumos de elaborados']];
+/* ===== Punto de equilibrio: cuánto hay que vender por mes para cubrir los gastos, y cuántas medias res son ===== */
+function peDatos(){const h=ymd(),m=h.slice(0,7),d0=m+'-01',r=resumen(d0,h),doc=S.gastos[m]||{},dm=daysIn(m),cf=cfg(),abiertos=+cf.dias||26;
+  const fijos=Object.values(doc.items||{}).reduce((t,x)=>t+(+x.monto||0),0);let chan=0,otros=0;const ot=[];
+  Object.values(doc.variables||{}).forEach(g=>{if(g.fijo||(g.compra&&S.compras[g.compra]))return;const v=+g.monto||0;if(g.tipo==='alquiler')chan+=v;else if(g.tipo==='sueldo'||/sueldo/i.test(String(g.descripcion||g.concepto||'')))return;else{otros+=v;ot.push(g)}});
+  const ventas=r.ventas+r.may.ventas,cmv=r.cmv+r.may.cmv,merma=mermasRango(d0,h);
+  let vac=0,vacC=0;ticketsRange(d0,h).forEach(t=>(t.items||[]).forEach(i=>{if((i.cat||(prod(i.pid)||{}).cat)==='Vacuno'&&!esMila(prod(i.pid)||{})){vac+=+i.sub||0;vacC+=(+i.cant||0)*(+i.costo||0)}}));
+  const dVta=Object.keys(r.pd).filter(d=>r.pd[d]>0).length||1;
+  const meds=Object.values(S.compras||{}).filter(c=>c.tipo==='media'&&(c.animal||'Vacuno')==='Vacuno'&&!c.romaneo).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
+  const kgMes=meds.filter(c=>c.fecha>=d0&&c.fecha<=h).reduce((t,c)=>t+(+c.kg||0),0),nMed=meds.slice(0,8).reduce((t,c)=>t+((c.medias||[]).length||1),0),kgMed=nMed?meds.slice(0,8).reduce((t,c)=>t+(+c.kg||0),0)/nMed:100;
+  const ult=meds[0]||null,precioKg=ult?(+ult.precioKg||(+ult.total/(+ult.kg||1))):0;
+  return {h,m,d0,dm,abiertos,dVta,fijos,chan,otros,ot,ventas,cmv,merma,vac,vacC,kgMes,kgMed,precioKg,ult,items:doc.items||{}}}
+/* Ganancia de una media res con el despiece de la última compra y los precios de hoy */
+function peMedia(D,precioKg,ajuste){const u=D.ult;if(!u||!u.despiece||!(+u.kg>0))return null;const k=D.kgMed/(+u.kg);let lista=0,esc=0,kgU=0;const rows=[];
+  Object.entries(u.despiece).forEach(([pid,x])=>{const p=prod(pid);if(!p)return;const kg=(+x.kg||0)*k,pr=(+p.precio||0)*(1+ajuste/100),e=escala(p),pe=e?(+e.precio)*(1+ajuste/100):pr;kgU+=kg;lista+=kg*pr;esc+=kg*pe;rows.push({n:p.nombre,kg,pr,pe,v:kg*pr})});
+  const costo=D.kgMed*precioKg;return {kgU,lista,esc,costo,gL:lista-costo,gE:esc-costo,rows:rows.sort((a,b)=>b.v-a.v)}}
+function peHtml(){const D=peDatos(),u=ui.pe||(ui.pe={});const pk=u.pk!=null&&u.pk!==''?+u.pk:Math.round(D.precioKg),aj=-(Math.abs(+u.aj||0)),ret=+u.ret||0;
+  if(!D.ventas)return '<div class="box muted">Todavía no hay ventas este mes para calcular.</div>';
+  /* La suba o baja de la media res y de los precios de vacuno cambia el margen de la carne vacuna */
+  const vacC=D.vacC*(D.precioKg?pk/D.precioKg:1),vac=D.vac*(1+aj/100),ventas=D.ventas-D.vac+vac,cmv=D.cmv-D.vacC+vacC;
+  const pChan=D.chan/D.ventas,pMer=D.merma/D.ventas,mb=(ventas-cmv)/ventas,contrib=mb-pChan-pMer;
+  const fijo=D.fijos+D.otros,pe=contrib>0?(fijo+ret)/contrib:Infinity,peDia=pe/D.abiertos;
+  const ritmo=D.ventas/D.dVta,proy=ritmo*D.abiertos*(1+(ventas-D.ventas)/D.ventas),ganMes=proy*contrib-fijo-ret;
+  const sVac=vac/ventas,rC=vac?vacC/vac:0,medKg=D.kgMed*pk,medPE=medKg?pe*sVac*rC/medKg:0,medMes=D.kgMes/D.kgMed/D.dVta*D.abiertos;
+  const M=peMedia(D,pk,aj);
+  /* Cuánto se pueden bajar los precios de vacuno y seguir cubriendo los gastos al ritmo de venta actual */
+  const colchon=(()=>{const base=D.ventas/D.dVta*D.abiertos,venta=base-D.vac/D.dVta*D.abiertos*(-aj/100);if(!D.vac)return null;let lo=0,hi=60;for(let i=0;i<30;i++){const x=(lo+hi)/2,v2=D.ventas-D.vac*x/100,c2=(v2-cmv-D.chan-D.merma)/v2,pr=D.ventas/D.dVta*D.abiertos*(v2/D.ventas);if(pr*c2-fijo-ret>=0)lo=x;else hi=x}return Math.floor(lo)})();
+  const inp=(id,lab,val,ph,suf)=>`<label class="f" style="margin:0;width:190px"><span>${lab}</span><input data-pe="${id}" type="number" inputmode="numeric" value="${val}" placeholder="${ph}" style="text-align:right">${suf?`<span class="small muted">${suf}</span>`:''}</label>`;
+  return `<p class="muted" style="margin-top:0">Con las ventas, costos y gastos reales de este mes (del ${fdc(D.d0)} al ${fdc(D.h)}, ${D.dVta} días con ventas). Se actualiza solo.</p>
+  <div class="strip"><div><span class="sl">Punto de equilibrio</span><span class="sv">${isFinite(pe)?money(pe):'—'}</span><span class="ss">por mes · ${isFinite(pe)?money(peDia)+' por día abierto':'el margen no alcanza'}</span></div>
+   <div><span class="sl">Venta promedio por día</span><span class="sv ${ritmo>=peDia?'pos-v':'neg-v'}">${money(ritmo)}</span><span class="ss">${isFinite(pe)?(ritmo>=peDia?Math.round(ritmo/peDia*100)+'% del equilibrio':'te faltan '+money(peDia-ritmo)+' por día'):''}</span></div>
+   <div><span class="sl">Medias res por mes</span><span class="sv">${medPE?String(Math.ceil(medPE*10)/10).replace('.',','):'—'}</span><span class="ss">para cubrir los gastos · venís entrando ${Math.round(medMes)}</span></div>
+   <div><span class="sl">Queda para reinvertir</span><span class="sv ${ganMes<0?'neg-v':'pos-v'}">${money(ganMes)}</span><span class="ss">en el mes, a este ritmo</span></div></div>
+  <div class="box" style="margin-top:12px"><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px"><span>Venta por día: <b>${money(ritmo)}</b></span><span class="muted">Equilibrio: ${money(peDia)}</span></div>
+   <div style="height:16px;background:var(--line);border-radius:8px;overflow:hidden;position:relative"><div style="height:100%;width:${Math.round(Math.min(ritmo,peDia*2)/(peDia*2)*100)}%;background:${ritmo>=peDia?'#2E7D4F':'var(--acc2,#A3242B)'}"></div><div style="position:absolute;left:50%;top:0;bottom:0;width:2px;background:var(--ink)"></div></div>
+   <p class="small muted" style="margin:6px 0 0">La raya del medio es el equilibrio. Todo lo que pasa la raya es ganancia para reinvertir.</p></div>
+  <div class="cols" style="margin-top:16px">
+   <div><h3 style="margin-top:0">Gastos que hay que cubrir por mes</h3><div class="tw"><table><tbody>
+    ${Object.values(D.items).map(x=>`<tr><td>${esc(x.concepto||x.categoria||'')}</td><td class="n">${money(+x.monto||0)}</td></tr>`).join('')}
+    <tr><td>Otros gastos del mes <span class="small muted">(${esc(D.ot.map(g=>g.descripcion||g.concepto||'').filter(Boolean).slice(0,5).join(', '))})</span></td><td class="n">${money(D.otros)}</td></tr>
+    ${ret?`<tr><td>Retiro mensual</td><td class="n">${money(ret)}</td></tr>`:''}
+    <tr class="tot"><td>Total</td><td class="n">${money(fijo+ret)}</td></tr></tbody></table></div>
+    <h3>De cada $100 que vendés</h3><div class="tw"><table><tbody>
+    <tr><td>Costo de la mercadería</td><td class="n">$ ${(cmv/ventas*100).toFixed(1).replace('.',',')}</td></tr>
+    ${pChan?`<tr><td>Alquiler que va con la venta <span class="small muted">(Chan)</span></td><td class="n">$ ${(pChan*100).toFixed(1).replace('.',',')}</td></tr>`:''}
+    ${pMer?`<tr><td>Mermas</td><td class="n">$ ${(pMer*100).toFixed(1).replace('.',',')}</td></tr>`:''}
+    <tr class="tot"><td>Te quedan para gastos y ganancia</td><td class="n">$ ${(contrib*100).toFixed(1).replace('.',',')}</td></tr></tbody></table></div>
+    <p class="small muted">Punto de equilibrio = gastos del mes ÷ lo que te queda de cada peso. ${D.merma?'':'Todavía no hay mermas cargadas este mes. '}Los "otros gastos" son los cargados hasta hoy.</p></div>
+   <div><h3 style="margin-top:0">Probá cambios</h3><div class="box" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">
+    ${inp('pk','Media res, precio por kg',pk,Math.round(D.precioKg),'Hoy: '+money(D.precioKg))}
+    ${inp('aj','Bajar precios de vacuno (%)',aj?-aj:'','0','Ej: 10 si bajás 10% para mover')}
+    ${inp('ret','Retiro mensual (opcional)',ret||'','0','Hoy todo va a reinversión')}
+    ${pk!==Math.round(D.precioKg)||aj||ret?'<button class="btn sm" data-a="pereset">Volver a lo real</button>':''}</div>
+    ${colchon!=null?`<p class="small" style="margin:8px 0 0">Con lo que venís vendiendo, podrías bajar la carne vacuna hasta un <b>${colchon}%</b> en promedio y seguir cubriendo los gastos del mes. Sirve de referencia para las ofertas y la venta por mayor: lo que bajes de más sale de lo que queda para reinvertir.</p>`:''}
+    ${M?`<h3>Una media res de ${Math.round(D.kgMed)} kg</h3><div class="tw"><table><tbody>
+     <tr><td>La pagás</td><td class="n">${money(M.costo)}</td><td class="n muted">${money(pk)} el kg</td></tr>
+     <tr><td>Salen de carne</td><td class="n">${fkg(Math.round(M.kgU*10)/10)}</td><td class="n muted">${Math.round(M.kgU/D.kgMed*100)}% de rinde</td></tr>
+     <tr><td>Vendida a precio de lista</td><td class="n">${money(M.lista)}</td><td class="n ${M.gL<0?'neg-v':'pos-v'}">te deja ${money(M.gL)}</td></tr>
+     <tr><td>Todo a precio por cantidad</td><td class="n">${money(M.esc)}</td><td class="n ${M.gE<0?'neg-v':'pos-v'}">te deja ${money(M.gE)}</td></tr></tbody></table></div>
+     <button class="btn sm" data-a="pever">${u.ver?'Ocultar cortes':'Ver qué deja cada corte'}</button>
+     ${u.ver?`<div class="tw" style="margin-top:8px"><table><thead><tr><th>Corte</th><th class="n">Kg por media</th><th class="n">Precio</th><th class="n">Vende</th></tr></thead><tbody>${M.rows.map(x=>`<tr><td>${esc(x.n)}</td><td class="n">${fkg(Math.round(x.kg*100)/100)}</td><td class="n">${money(x.pr)}${x.pe<x.pr?`<br><span class="small muted">${money(x.pe)} x cantidad</span>`:''}</td><td class="n">${money(x.v)}</td></tr>`).join('')}</tbody></table></div>`:''}
+     <p class="small muted">Con el despiece de tu última compra de media res y los precios cargados hoy. No descuenta merma ni gastos.</p>`:''}</div></div>`}
 function cvvGrupo(cat){return ['Vacuno','Pollo','Cerdo','Embutidos','Achuras','Insumos'].includes(cat)?cat:'Otros'}
 function cvvSemana(d0){const d1=masDias(d0,6),G={};CVV_G.forEach(([k])=>G[k]={compras:0,kgC:0,kgU:0,ventas:0,kgV:0,costo:0,may:0,qKg:0,qV:0,boletas:[],cortes:{}});
   Object.entries(S.compras||{}).forEach(([id,c])=>{if(!c.fecha||c.fecha<d0||c.fecha>d1||c.romaneo)return;const pv=(S.proveedores[c.proveedor]||{}).nombre||'';
@@ -1718,10 +1779,10 @@ VIEWS.reportes=()=>{
   let egrCaja=0;Object.values(S.caja).forEach(d=>{if(d.fecha>=a&&d.fecha<=b)Object.values(d.movs||{}).forEach(m=>{if(m.tipo==='egreso')egrCaja+=m.monto})});
   const ent=entCont+cobros,sal=compCont+pagosProv+r.gastos+egrCaja;
   const th=(k,l)=>`<th class="n"><button class="${sk===k?'on':''}" data-a="rsort" data-v="${k}">${l}</button></th>`;
-  return `<div class="head"><div><h1>Reportes</h1>${ui.repTab==='semana'||ui.repTab==='compras'||ui.repTab==='cvv'?'':`<p class="sub">${fdc(a)} al ${fdc(b)}</p>`}</div></div>
-  ${ui.repTab==='semana'||ui.repTab==='compras'||ui.repTab==='cvv'?'':`<div class="chips">${Object.entries(PER).map(([k,l])=>`<button class="chip ${ui.periodo===k?'on':''}" data-a="periodo" data-v="${k}">${l}</button>`).join('')}</div>`}
-  <div class="seg" style="margin-bottom:12px;max-width:520px">${[['general','General'],['semana','Semana del recuento'],['compras','Ganancia por compra'],['cvv','Compras vs ventas'],['cortes','Venta por corte'],['despiece','Despiece']].map(([k,l])=>`<button class="${(ui.repTab||'general')===k?'on':''}" data-a="reptab" data-v="${k}">${l}</button>`).join('')}</div>
-  ${(ui.repTab||'general')==='cvv'?cvvHtml():(ui.repTab||'general')==='semana'?semanaRecHtml():(ui.repTab||'general')==='compras'?ganComprasHtml():(ui.repTab||'general')==='cortes'?ventaCortesHtml(r):(ui.repTab||'general')==='despiece'?despieceRepHtml(a,b):`
+  return `<div class="head"><div><h1>Reportes</h1>${ui.repTab==='semana'||ui.repTab==='compras'||ui.repTab==='cvv'||ui.repTab==='pe'?'':`<p class="sub">${fdc(a)} al ${fdc(b)}</p>`}</div></div>
+  ${ui.repTab==='semana'||ui.repTab==='compras'||ui.repTab==='cvv'||ui.repTab==='pe'?'':`<div class="chips">${Object.entries(PER).map(([k,l])=>`<button class="chip ${ui.periodo===k?'on':''}" data-a="periodo" data-v="${k}">${l}</button>`).join('')}</div>`}
+  <div class="seg" style="margin-bottom:12px;max-width:520px">${[['general','General'],['semana','Semana del recuento'],['compras','Ganancia por compra'],['cvv','Compras vs ventas'],['pe','Punto de equilibrio'],['cortes','Venta por corte'],['despiece','Despiece']].map(([k,l])=>`<button class="${(ui.repTab||'general')===k?'on':''}" data-a="reptab" data-v="${k}">${l}</button>`).join('')}</div>
+  ${(ui.repTab||'general')==='pe'?peHtml():(ui.repTab||'general')==='cvv'?cvvHtml():(ui.repTab||'general')==='semana'?semanaRecHtml():(ui.repTab||'general')==='compras'?ganComprasHtml():(ui.repTab||'general')==='cortes'?ventaCortesHtml(r):(ui.repTab||'general')==='despiece'?despieceRepHtml(a,b):`
   <div class="strip"><div><span class="sl">Ventas</span><span class="sv">${money(r.ventas)}</span><span class="ss">${r.n} tickets, promedio ${money(r.n?r.ventas/r.n:0)}</span></div>
   <div><span class="sl">Ganancia bruta</span><span class="sv">${money(r.bruta)}</span><span class="ss">Margen ${pct(r.ventas?mg:NaN)}</span></div>
   <div><span class="sl">Ganancia neta</span><span class="sv ${r.neta<0?'neg-v':'pos-v'}">${money(r.neta)}</span><span class="ss">Después de gastos fijos y mermas</span></div>
@@ -2678,6 +2739,7 @@ ofcart:el=>{(ui.of||(ui.of={})).cart=el.dataset.v;render()},ofpag:el=>{(ui.of||(
   copiargastos:()=>{const m=ui.mesG,p=S.gastos[addMonth(m,-1)];if(!p)return;const items={};Object.values(p.items||{}).forEach(i=>items[uid()]={...i});save('gastos',m,{mes:m,items});toast('Gastos copiados. Ajustá los montos que cambiaron.')},
   periodo:el=>{ui.periodo=el.dataset.v;render()},
   rsort:el=>{ui.rankSort=el.dataset.v;render()},
+  pereset:()=>{ui.pe={ver:(ui.pe||{}).ver};render()},pever:()=>{(ui.pe||(ui.pe={})).ver=!ui.pe.ver;render()},
   cvvsem:el=>{ui.cvvSem=el.dataset.v;render()},cvvopen:el=>{ui.cvvOpen=ui.cvvOpen===el.dataset.v?null:el.dataset.v;render()},
   reptab:el=>{ui.repTab=el.dataset.v;render()},vcsort:el=>{ui.vcSort=el.dataset.v;render()},semrec:el=>{ui.semRec=el.dataset.v;render()},gccat:el=>{ui.gcCat=el.dataset.v;render()},semsort:el=>{ui.semSort=el.dataset.v;render()},semcat:el=>{ui.semCat=el.dataset.v;render()},semver:()=>{ui.repTab='semana';ui.semRec=null;location.hash='reportes';render()},vccat:el=>{ui.vcCat=el.dataset.v;render()},dsanim:el=>{ui.dsAnim=el.dataset.v;render()},
   csvventas:()=>{const m=ui.mesC;const ts=ticketsRange(m+'-01',m+'-'+pad(daysIn(m)));const rows=[['Fecha','Hora','Ticket','Comprobante','Pago','Cliente','Producto','Cantidad','Unidad','Precio','Subtotal']];ts.forEach(t=>(t.items||[]).forEach(i=>rows.push([t.fecha,fhr(t.ts),t.n,COMPS[t.comp]||'',medioTxt(t),t.cliente?(S.clientes[t.cliente]||{}).nombre||'':'',i.nombre,dec(i.cant),i.unidad,dec(i.precio),dec(i.sub)])));downloadFile('ventas-'+m+'.csv',csv(rows))},
@@ -2781,7 +2843,7 @@ document.addEventListener('input',e=>{const t=e.target;
   if(t.id==='paga'){ui.paga=t.value;const v=$('#vuelto');if(v)v.innerHTML=vueltoHtml(cartTotal(),num(t.value));document.querySelectorAll('.bills .chip').forEach(c=>c.classList.toggle('on',+c.dataset.v===num(t.value)));return}
   if($('#modal').contains(t)&&M.onInput)M.onInput(e);
 });
-document.addEventListener('change',e=>{const t=e.target;if(t.classList&&t.classList.contains('pmay')){const v=Math.round(num(t.value));const p=prod(t.dataset.pid);if(!p)return;if(v>0&&v>=+p.precio){toast('El precio por mayor tiene que ser menor que el del público.');t.value=p.mayor||'';return}save('productos',t.dataset.pid,{mayor:v>0?v:null});render();return}if(t.dataset&&t.dataset.cb&&ui.cbo){comboLeer();comboRender();return}
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.pe){(ui.pe||(ui.pe={}))[t.dataset.pe]=t.value===''?null:num(t.value);render();return}if(t.classList&&t.classList.contains('pmay')){const v=Math.round(num(t.value));const p=prod(t.dataset.pid);if(!p)return;if(v>0&&v>=+p.precio){toast('El precio por mayor tiene que ser menor que el del público.');t.value=p.mayor||'';return}save('productos',t.dataset.pid,{mayor:v>0?v:null});render();return}if(t.dataset&&t.dataset.cb&&ui.cbo){comboLeer();comboRender();return}
   if(t.id==='of-foto'&&t.files&&t.files[0]){const fr=new FileReader();fr.onload=()=>{const i=new Image();i.onload=()=>{ui.ofFoto=i;render()};i.src=fr.result};fr.readAsDataURL(t.files[0]);return}
   if(t.dataset.c==='pr-ck'){const u=prUI();if(t.checked)u.sel[t.dataset.pid]=1;else delete u.sel[t.dataset.pid];prRefrescar();return}
   if(t.dataset.c==='pr-all'){const u=prUI();prFilas().forEach(p=>{if(t.checked)u.sel[p.id]=1;else delete u.sel[p.id]});prRefrescar();return}
