@@ -1656,6 +1656,32 @@ function rindeHtml(rid){const L=recuentosList(),i=L.findIndex(r=>r.id===rid),R=L
     ${h.length>1?`<p class="small" style="margin:8px 0 0">Semanas anteriores: ${h.map(x=>`${fdc(x.f)} <b>${pct(x.v)}</b>`).join(' · ')}</p>`:''}
     ${o.alertas.length?`<details style="margin-top:10px" ${ui.rindeOpen===A?'open':''}><summary class="small"><b>${o.alertas.length} cortes que no cierran</b> con lo que da ${A==='Vacuno'?'la media':'el cajón'} (no es merma: avisa si un corte se vende como otro o se va a picada)</summary>
      <div class="tw" style="margin-top:6px"><table><thead><tr><th>Corte</th><th class="n">Debía salir</th><th class="n">Salió</th><th>Qué pasa</th></tr></thead><tbody>${o.alertas.map(x=>`<tr><td>${esc(x.nombre)}</td><td class="n">${fkg(Math.round(x.esp*10)/10)}</td><td class="n">${fkg(Math.round(x.salio*10)/10)}</td><td class="${x.d<0?'neg-v':''}">${x.d<0?'Se vendió '+(x.pc!=null?Math.round(-x.pc*100)+'% ':'')+'menos':'Se vendió '+(x.pc!=null?Math.round(x.pc*100)+'% ':'')+'más'} (${x.d<0?'':'+'}${fkg(Math.round(x.d*10)/10)})</td></tr>`).join('')}</tbody></table></div></details>`:`<p class="small muted" style="margin:8px 0 0">Todos los cortes cierran con lo que da ${A==='Vacuno'?'la media':'el cajón'}.</p>`}</div>`}).join('')}
+/* Resultado de la semana: ganancia de la mercadería menos gastos, lo que quedó en cámara y el fiado aparte */
+function resultadoSemana(rid,S0){const L=recuentosList(),i=L.findIndex(r=>r.id===rid),R=L[i],P=L[i+1];if(!R||!P)return null;
+  const W=rindeSemana(R,P)||{},t0=+P.ts||0,t1=+R.ts||0,gm={};
+  RINDE_A.forEach(A=>{if(W[A]&&(W[A].comp>0||W[A].vtaP>0))gm[A]=W[A].gan});
+  (S0.rows||[]).forEach(x=>{const c=x.p.cat||'Otros';if(c==='Insumos'||gm[c]!==undefined&&RINDE_A.includes(c))return;gm[c]=(gm[c]||0)+(+x.gan||0)});
+  const merc=Object.values(gm).reduce((a,b)=>a+b,0);
+  const g={sueldo:0,alquiler:0,otros:0};Object.values(S.gastos||{}).forEach(d=>Object.values(d.variables||{}).forEach(v=>{const f=v.fecha||'';if(!(f>=P.fecha&&f<R.fecha)||v.tipo==='mercaderia')return;const k=v.tipo==='sueldo'?'sueldo':v.tipo==='alquiler'?'alquiler':'otros';g[k]+=+v.monto||0}));
+  const gastos=g.sueldo+g.alquiler+g.otros,neta=merc-gastos;
+  const cam=F=>{const o={kg:0,v:0,c:{}};Object.entries(F||{}).forEach(([pid,x])=>{const p=prod(pid)||{};if(esIns(p))return;const kg=+(x||[])[0]||0,v=kg*(+(x||[])[1]||0);o.v+=v;if((p.unidad||'kg')!=='u')o.kg+=kg;const c=p.cat||'Otros',z=o.c[c]||(o.c[c]={kg:0,v:0});z.v+=v;if((p.unidad||'kg')!=='u')z.kg+=kg});return o};
+  const qd=cam(R.foto),hb=cam(P.foto);
+  const fi=t=>{const o={f:0,n:0,neg:0,nn:0};Object.values(S.clientes||{}).forEach(c=>{if(c.empleado||c.propietario)return;let b=0;Object.values(c.movs||{}).forEach(m=>{if((+m.ts||0)<=t)b+=+m.monto||0});if(b>0.5){if(c.negocio){o.neg+=b;o.nn++}else{o.f+=b;o.n++}}});return o};
+  const f0=fi(t0),f1=fi(t1);
+  const prov=deudaCompras().filter(v=>{const ts=+v.ts||(v.compra&&+v.compra.ts)||0;return v.pend>0&&ts>t0&&ts<=t1}).reduce((s,v)=>s+v.pend,0);
+  const plata=neta-(qd.v-hb.v)-((f1.f+f1.neg)-(f0.f+f0.neg));
+  return {gm,merc,g,gastos,neta,qd,hb,f0,f1,prov,plata,R,P}}
+function resultadoHtml(rid,S0){const x=resultadoSemana(rid,S0);if(!x)return '';const K=v=>Math.round(v*10)/10;
+  const orden=['Vacuno','Pollo','Cerdo','Embutidos','Achuras'],cats=Object.keys(x.gm).sort((a,b)=>(orden.indexOf(a)+1||9)-(orden.indexOf(b)+1||9));
+  const nomC=c=>c==='Vacuno'?'Carne vacuna':c;const dCam=x.qd.v-x.hb.v,dF=(x.f1.f+x.f1.neg)-(x.f0.f+x.f0.neg);
+  return `<div class="box" style="margin:10px 0"><div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px"><h3 style="margin:0">Resultado de la semana</h3><span class="small muted">${fdc(x.P.fecha)} al ${fdc(x.R.fecha)} · proveedores y gastos ya descontados</span></div>
+  <div class="strip" style="margin-top:10px"><div><span class="sl">Ganancia de la mercadería</span><span class="sv">${money(x.merc)}</span><span class="ss">${cats.map(c=>nomC(c)+' '+money(x.gm[c])).join(' · ')}</span></div>
+   <div><span class="sl">− Gastos de la semana</span><span class="sv">${money(x.gastos)}</span><span class="ss">sueldos ${money(x.g.sueldo)} · alquiler ${money(x.g.alquiler)}${x.g.otros?' · otros '+money(x.g.otros):''}</span></div>
+   <div><span class="sl">= Ganancia neta</span><span class="sv ${x.neta<0?'neg-v':'pos-v'}">${money(x.neta)}</span><span class="ss">${x.prov>0?'falta pagar a proveedores '+money(x.prov)+' (ya está descontado)':'todas las compras de la semana pagadas'}</span></div></div>
+  <div class="strip" style="margin-top:8px"><div><span class="sl">Quedó en cámara</span><span class="sv">${fkg(K(x.qd.kg))}</span><span class="ss">${money(x.qd.v)} al costo · ${Object.entries(x.qd.c).filter(([c,z])=>z.v>0).sort((a,b)=>b[1].v-a[1].v).map(([c,z])=>nomC(c)+' '+fkg(K(z.kg))).join(' · ')}</span></div>
+   <div><span class="sl">Fiado sin cobrar</span><span class="sv">${money(x.f1.f)}</span><span class="ss">${x.f1.n} clientes · la semana anterior ${money(x.f0.f)}${x.f1.neg>0.5?' · negocios por mayor '+money(x.f1.neg):''}</span></div>
+   <div><span class="sl">Plata que generó la semana</span><span class="sv">${money(x.plata)}</span><span class="ss">ganancia neta ${dCam>=0?'− '+money(dCam)+' más en cámara':'+ '+money(-dCam)+' menos en cámara'} ${dF>=0?'− '+money(dF)+' más fiado':'+ '+money(-dF)+' de fiado cobrado'}</span></div></div>
+  <p class="small muted" style="margin:8px 0 0">La ganancia neta no depende de cuándo pagues a los proveedores: la compra es costo desde que entra. Lo que quedó en cámara y el fiado ya están dentro de la ganancia; se muestran aparte para ver dónde quedó la plata. Tu sueldo no está descontado.</p></div>`}
 function semanaRecHtml(){const L=recuentosList();if(!L.length)return `<div class="box muted">Todavía no hay recuentos guardados. Cuando guardes el recuento del lunes, acá aparece lo que se vendió en la semana, qué cortes salieron más y cuánto se ganó con cada uno.</div>`;
   const rid=L.some(r=>r.id===ui.semRec)?ui.semRec:L[0].id,S0=semanaRec(rid);
   const cats=['Todos'].concat(CATS.filter(c=>S0.rows.some(x=>x.p.cat===c)));const cf=cats.includes(ui.semCat)?ui.semCat:'Todos';
@@ -1667,7 +1693,7 @@ function semanaRecHtml(){const L=recuentosList();if(!L.length)return `<div class
   const sb=(k,l)=>`<button class="chip ${sk===k?'on':''}" data-a="semsort" data-v="${k}">${l}</button>`;
   return `<div class="chips">${L.slice(0,8).map(r=>`<button class="chip ${r.id===rid?'on':''}" data-a="semrec" data-v="${r.id}">Recuento ${lbl(r)}</button>`).join('')}</div>
   <p class="small muted" style="margin:-4px 0 10px">${S0.P?`Ventas desde el recuento del ${lbl(S0.P)} hasta el del ${lbl(S0.R)}`:`Primer recuento: ventas de los 7 días anteriores al ${lbl(S0.R)}`}. La merma es la que dio este recuento.</p>
-  ${rindeHtml(rid)}
+  ${rindeHtml(rid)}${resultadoHtml(rid,S0)}
   <div class="strip"><div><span class="sl">Vendido</span><span class="sv">${money(T.v)}</span><span class="ss">${fkg(r3(T.k))}</span></div>
   <div><span class="sl">Costo de lo vendido</span><span class="sv">${money(T.c)}</span></div>
   <div><span class="sl">Merma del recuento</span><span class="sv ${T.m>0?'neg-v':''}">${money(T.m)}</span><span class="ss">al costo</span></div>
