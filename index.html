@@ -1466,7 +1466,7 @@ const masDias=(d,n)=>{const x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);r
 const esPic=n=>/hambur/i.test(String(n||''));
 const insM=pid=>((S.productos||{})[pid]||{}).uso==='milas';
 function insPor(o){o.por=nom=>(o.kg>0?o.gT/o.kg:0)+(!esPic(nom)&&o.kgM>0?o.gM/o.kgM:0);o.porKg=o.por('');o.porPic=o.por('hamburguesas');return o}
-function kgElab(f){let kg=0,kgM=0;Object.values(S.elaboraciones||{}).forEach(e=>{if(f(e)){kg+=+e.kg||0;if(!esPic(e.destNombre||(prod(e.destino)||{}).nombre))kgM+=+e.kg||0}});return {kg,kgM}}
+function kgElab(f){let kg=0,kgM=0;Object.values(S.elaboraciones||{}).forEach(e=>{if(f(e)&&!elabPic(e)){kg+=+e.kg||0;if(!esPic(e.destNombre||(prod(e.destino)||{}).nombre))kgM+=+e.kg||0}});return {kg,kgM}}
 function insumos30(hasta){const desde=masDias(hasta,-29);let gT=0,gM=0;const add=(pid,v)=>{if(insM(pid))gM+=v;else gT+=v};
   Object.values(S.compras||{}).forEach(c=>{if(c.fecha<desde||c.fecha>hasta)return;(c.rows||[]).forEach(r=>{if(r.cat==='Insumos'||(S.productos[r.pid]||{}).cat==='Insumos')add(r.pid,+r.sub||0)})});
   Object.values(S.gastos||{}).forEach(d=>Object.values(d.variables||{}).forEach(g=>{if(g.tipo==='mercaderia'&&!g.compra&&g.fecha>=desde&&g.fecha<=hasta)add(g.insumo,+g.monto||0)}));
@@ -1479,29 +1479,32 @@ function insumosReal(hasta){const rs=[];Object.values(S.mermas||{}).forEach(doc=
   return k.kg>0&&gT+gM>0?insPor({gT,gM,gasto:gT+gM,kg:k.kg,kgM:k.kgM,real:true,desde,fecha:last.fecha}):null}
 function insumosKg(hasta){return insumosReal(hasta)||insumos30(hasta)}
 function esMila(p){return /mila|hambur/i.test(String(p.nombre||''))}
+const esPicada=p=>!!p&&/picad/i.test(String(p.nombre||''))&&!esMila(p),elabPic=e=>/picad/i.test(String(e.destNombre||(prod(e.destino)||{}).nombre||''))&&!/mila|hambur/i.test(String(e.destNombre||''));
 VIEWS.elab=()=>{const se=ui.semE||(ui.semE=lunes(ymd())),fin=masDias(se,6);
-  const els=Object.entries(S.elaboraciones||{}).map(([id,e])=>({...e,id})).filter(e=>e.fecha>=se&&e.fecha<=fin).sort((a,b)=>b.ts-a.ts);
+  const els=Object.entries(S.elaboraciones||{}).map(([id,e])=>({...e,id})).filter(e=>e.fecha>=se&&e.fecha<=fin).sort((a,b)=>b.ts-a.ts),pics=els.filter(elabPic),elM=els.filter(e=>!elabPic(e));
   const ins=insumosKg(fin<ymd()?fin:ymd()),r=resumen(se,fin);const porP={};
-  els.forEach(e=>{const x=porP[e.destino]||(porP[e.destino]={kg:0,costo:0});x.kg+=+e.kg||0;x.costo+=+e.costoCarne||0});
+  elM.forEach(e=>{const x=porP[e.destino]||(porP[e.destino]={kg:0,costo:0});x.kg+=+e.kg||0;x.costo+=+e.costoCarne||0});
   Object.values(r.pp||{}).forEach(v=>{if(esMila(v)||porP[v.pid]){porP[v.pid]=porP[v.pid]||{kg:0,costo:0}}});
   const filas=Object.entries(porP).map(([pid,x])=>{const v=(r.pp||{})[pid]||{cant:0,ventas:0},nom=(prod(pid)||{}).nombre||v.nombre||'—',insum=x.kg*ins.por(nom);return {pid,nombre:nom,kg:x.kg,costo:x.costo,insum,vkg:v.cant,vend:v.ventas,gan:v.ventas-x.costo-insum}}).sort((a,b)=>b.vend-a.vend);
-  return `<div class="head"><div><h1>Elaborados</h1><p class="sub">Registrá la carne que se usa para milanesas y hamburguesas: sale del stock de cada corte. Cuánto se vendió y la merma real se controlan con el recuento de fin de semana.</p></div>
-  <div class="actions"><div class="monthnav"><button class="btn sm" data-a="semE" data-v="-7" aria-label="Semana anterior">‹</button><strong>${fdc(se)} al ${fdc(fin)}</strong><button class="btn sm" data-a="semE" data-v="7" aria-label="Semana siguiente">›</button></div><button class="btn pri" data-a="nuevaelab">Registrar carne usada</button></div></div>
-  <div class="strip"><div><span class="sl">Carne usada en la semana</span><span class="sv">${fkg(els.reduce((s,e)=>s+(+e.kg||0),0))}</span><span class="ss">Costo ${money(els.reduce((s,e)=>s+(+e.costoCarne||0),0))}</span></div>
+  return `<div class="head"><div><h1>Elaborados</h1><p class="sub">Registrá la carne que se usa para milanesas y hamburguesas, y la que se lleva a la picada: sale del stock de cada corte. Cuánto se vendió y la merma real se controlan con el recuento de fin de semana.</p></div>
+  <div class="actions"><div class="monthnav"><button class="btn sm" data-a="semE" data-v="-7" aria-label="Semana anterior">‹</button><strong>${fdc(se)} al ${fdc(fin)}</strong><button class="btn sm" data-a="semE" data-v="7" aria-label="Semana siguiente">›</button></div><button class="btn" data-a="nuevapic">Llevar a la picada</button><button class="btn pri" data-a="nuevaelab">Registrar carne usada</button></div></div>
+  <div class="strip"><div><span class="sl">Carne usada en elaborados</span><span class="sv">${fkg(elM.reduce((s,e)=>s+(+e.kg||0),0))}</span><span class="ss">Costo ${money(elM.reduce((s,e)=>s+(+e.costoCarne||0),0))}</span></div>
+  <div><span class="sl">Llevada a la picada</span><span class="sv">${fkg(pics.reduce((s,e)=>s+(+e.kg||0),0))}</span><span class="ss">${pics.length?'Costo '+money(pics.reduce((s,e)=>s+(+e.costoCarne||0),0)):'Cortes que se pican para no tirarlos'}</span></div>
   <div><span class="sl">Insumos por kg</span><span class="sv">${ins.porKg?money(ins.porKg):'—'}</span><span class="ss">${ins.porKg?'Milanesas. Hamburguesas: '+money(ins.porPic)+' (sin pan rallado). ':''}${ins.real?money(ins.gasto)+' usados entre el '+fdc(ins.desde)+' y el recuento del '+fdc(ins.fecha)+', '+fkg(ins.kg)+' de carne':ins.gasto?money(ins.gasto)+' comprados en 30 días, '+fkg(ins.kg)+' de carne. Estimado: contá los insumos en Recuento para el dato real':'Cargá huevos, pan rallado y condimentos en Compras (Insumos) o como gasto de Mercadería en la caja'}</span></div>
   <div><span class="sl">Elaborados vendidos</span><span class="sv">${fkg(filas.reduce((s,f)=>s+f.vkg,0))}</span><span class="ss">${money(filas.reduce((s,f)=>s+f.vend,0))}</span></div></div>
   ${filas.length?`<h3 style="margin-top:18px">Resumen de la semana</h3><div class="tw"><table><thead><tr><th>Producto</th><th class="n">Carne usada</th><th class="n">Costo carne</th><th class="n">Insumos</th><th class="n">Vendido</th><th class="n">Ventas</th><th class="n">Ganancia</th></tr></thead><tbody>${filas.map(f=>`<tr><td>${esc(f.nombre)}</td><td class="n">${fkg(f.kg)}</td><td class="n">${money(f.costo)}</td><td class="n">${money(f.insum)}</td><td class="n">${fkg(f.vkg)}</td><td class="n">${money(f.vend)}</td><td class="n ${f.gan<0?'neg-v':''}">${money(f.gan)}</td></tr>`).join('')}</tbody></table></div>
   <p class="small muted">El pan y el huevo suman peso, por eso lo vendido puede ser más que la carne usada. Lo que quedó en la heladera al cerrar la semana se cuenta en <span data-a="ir" data-v="recuento" style="text-decoration:underline;cursor:pointer">Recuento de stock</span>.</p>`:''}
+  ${pics.length?(()=>{const pc={};pics.forEach(e=>(e.cortes||[]).forEach(c=>{const z=pc[c.nombre]||(pc[c.nombre]={kg:0,c:0});z.kg+=+c.kg||0;z.c+=(+c.kg||0)*(+c.costo||0)}));const L=Object.entries(pc).sort((a,b)=>b[1].kg-a[1].kg);return `<h3 style="margin-top:18px">Carne llevada a la picada</h3><div class="tw"><table><thead><tr><th>Corte</th><th class="n">Kg</th><th class="n">Costo</th></tr></thead><tbody>${L.map(([n,z])=>`<tr><td>${esc(n)}</td><td class="n">${fkg(r3(z.kg))}</td><td class="n">${money(z.c)}</td></tr>`).join('')}</tbody></table></div><p class="small muted">Pasa kilo por kilo: sale del stock del corte y entra al de la picada, sin insumos. El costo de la picada se promedia con el de estos cortes.</p>`})():''}
   <h3 style="margin-top:18px">Carne usada</h3>
-  ${els.length?`<div class="tw"><table><thead><tr><th>Fecha</th><th>Para</th><th>Cortes</th><th class="n">Kg</th><th class="n">Costo</th><th></th></tr></thead><tbody>${els.map(e=>`<tr><td>${fdc(e.fecha)}</td><td>${esc(e.destNombre||'')}</td><td class="small">${(e.cortes||[]).map(c=>esc(c.nombre)+' '+fkg(c.kg)).join(' · ')}</td><td class="n">${fkg(e.kg)}</td><td class="n">${money(e.costoCarne)}</td><td class="n" style="white-space:nowrap"><button class="btn sm" data-a="editelab" data-id="${e.id}">Editar</button> <button class="x" data-a="rmelab" data-id="${e.id}" aria-label="Borrar">×</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="box muted">No se registró carne para elaborados esta semana.</div>'}`;
+  ${els.length?`<div class="tw"><table><thead><tr><th>Fecha</th><th>Para</th><th>Cortes</th><th class="n">Kg</th><th class="n">Costo</th><th></th></tr></thead><tbody>${els.map(e=>`<tr><td>${fdc(e.fecha)}</td><td>${esc(e.destNombre||'')}</td><td class="small">${(e.cortes||[]).map(c=>esc(c.nombre)+' '+fkg(c.kg)).join(' · ')}</td><td class="n">${fkg(e.kg)}</td><td class="n">${money(e.costoCarne)}</td><td class="n" style="white-space:nowrap"><button class="btn sm" data-a="editelab" data-id="${e.id}">Editar</button> <button class="x" data-a="rmelab" data-id="${e.id}" aria-label="Borrar">×</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="box muted">No se registró carne para elaborados ni para la picada esta semana.</div>'}`;
 };
-function elabModal(editId){const ed=editId&&S.elaboraciones[editId];const ps=prodList();
-  const dests=ps.filter(esMila).concat(ps.filter(p=>!esMila(p)&&p.cat!=='Insumos'));const cortes=ps.filter(p=>['Vacuno','Cerdo','Pollo'].includes(p.cat)&&!esMila(p));
+function elabModal(editId,pic){const ed=editId&&S.elaboraciones[editId];const ps=prodList();const picP=ps.find(esPicada);if(ed&&elabPic(ed))pic=true;if(pic&&!picP){toast('No hay un producto Picada creado.');return}
+  const dests=ps.filter(esMila).concat(ps.filter(p=>!esMila(p)&&p.cat!=='Insumos'));const cortes=ps.filter(p=>['Vacuno','Cerdo','Pollo'].includes(p.cat)&&!esMila(p)&&!(pic&&esPicada(p)));
   M={editId:ed?editId:null,rows:ed?(ed.cortes||[]).map(c=>({pid:c.pid,kg:String(c.kg).replace('.',',')})):[{pid:'',kg:''},{pid:'',kg:''}]};
   const draw=()=>{$('#erows').innerHTML=M.rows.map((r,k)=>`<div class="g2" style="grid-template-columns:2fr 1fr auto;align-items:end"><label class="f" style="margin:0 0 8px"><span>${k?'':'Corte'}</span><select data-er="${k}" data-f="pid"><option value="">Elegí el corte</option>${['Vacuno','Cerdo','Pollo'].map(c=>{const g=cortes.filter(p=>p.cat===c);return g.length?`<optgroup label="${c}">${g.map(p=>`<option value="${p.id}" ${r.pid===p.id?'selected':''}>${esc(p.nombre)}</option>`).join('')}</optgroup>`:''}).join('')}</select></label><label class="f" style="margin:0 0 8px"><span>${k?'':'Kilos'}</span><input data-er="${k}" data-f="kg" inputmode="decimal" value="${esc(r.kg)}" placeholder="0,000"></label><button class="x" data-a="rmerow" data-k="${k}" aria-label="Quitar" style="margin-bottom:12px">×</button></div>`).join('');elabTot()};
   M.draw=draw;
-  openModal(`<h2>${ed?'Editar carne usada':'Carne usada para elaborados'}</h2><p class="small muted" style="margin-top:-6px">Elegí los cortes y los kilos que se usaron. Salen del stock de cada corte.</p>
-  <div class="g2"><label class="f"><span>Para</span><select id="e-dest">${dests.map(p=>`<option value="${p.id}" ${ed&&ed.destino===p.id?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select></label><label class="f"><span>Fecha</span><input id="e-fecha" type="date" value="${ed?ed.fecha:ymd()}"></label></div>
+  openModal(`<h2>${pic?(ed?'Editar carne llevada a la picada':'Carne llevada a la picada'):ed?'Editar carne usada':'Carne usada para elaborados'}</h2><p class="small muted" style="margin-top:-6px">${pic?'Elegí los cortes y los kilos que se picaron. Salen del stock de cada corte y entran a la picada, kilo por kilo.':'Elegí los cortes y los kilos que se usaron. Salen del stock de cada corte.'}</p>
+  <div class="g2"><label class="f"><span>Para</span><select id="e-dest">${(pic?[picP]:dests).map(p=>`<option value="${p.id}" ${ed&&ed.destino===p.id?'selected':''}>${esc(p.nombre)}</option>`).join('')}</select></label><label class="f"><span>Fecha</span><input id="e-fecha" type="date" value="${ed?ed.fecha:ymd()}"></label></div>
   <div id="erows"></div><button class="btn sm" data-a="addelrow">Agregar corte</button>
   <div class="tk-total"><span>Total</span><strong id="etot"></strong></div>
   <div class="md-foot"><button class="btn" data-a="close">Cancelar</button><button class="btn pri" data-a="saveelab">${ed?'Guardar cambios':'Guardar'}</button></div>`,'wide',e=>{const t=e&&e.target;if(t&&t.dataset&&t.dataset.er!=null){M.rows[+t.dataset.er][t.dataset.f]=t.value;elabTot()}});
@@ -1571,7 +1574,7 @@ function semanaRec(rid){const L=recuentosList();const i=Math.max(0,L.findIndex(r
     if(c.despiece&&typeof c.despiece==='object')Object.entries(c.despiece).forEach(([pid,d])=>{const k=+(d&&d.kg!=null?d.kg:d)||0;if(k)ent[pid]=(ent[pid]||0)+k});
     (c.rows||[]).forEach(r=>{if(r.pid)ent[r.pid]=(ent[r.pid]||0)+(+r.cant||0)})});
   Object.values(S.elaboraciones||{}).forEach(e=>{if(!e.fecha||!enP(e.fecha,+e.ts||0))return;(e.cortes||[]).forEach(c=>{const ad=(pid,k)=>{const z=elab[pid]||(elab[pid]={kg:0,d:{}});z.kg+=k;const dn=(prod(e.destino)||{}).nombre||'Elaborados';z.d[dn]=(z.d[dn]||0)+k};
-    if(c.partes)Object.entries(c.partes).forEach(([pid,k])=>ad(pid,+k||0));else if(c.pid)ad(c.pid,+c.kg||0)})});
+    if(c.partes)Object.entries(c.partes).forEach(([pid,k])=>ad(pid,+k||0));else if(c.pid)ad(c.pid,+c.kg||0)});if(elabPic(e)&&e.destino)ent[e.destino]=(ent[e.destino]||0)+(+e.kg||0)});
   return {R,P,a,rows,L,ent,elab}}
 function fotoStockHtml(S0){const f=S0.R.foto;if(!f)return `<h3>Stock al cierre de la semana</h3><div class="box muted">Este recuento se guardó antes de que se tomara la foto del stock. Desde el próximo recuento vas a ver acá con cuánta mercadería cerraste la semana.</div>`;
   const fa=S0.P&&S0.P.foto,dias=Math.max(1,Math.round((new Date(S0.R.fecha+'T12:00:00')-new Date(S0.a+'T12:00:00'))/864e5)),vend={};
@@ -1626,12 +1629,12 @@ function rindeSemana(R,P){if(!R||!P||!R.foto||!P.foto)return null;const t0=P.ts,
     (c.rows||[]).forEach(r=>{const A=r.cat||cat(r.pid);if(!out[A])return;out[A].compP+=+r.sub||0;if(r.unidad==='u'||!base(r.pid))return;out[A].comp+=+r.cant||0;out[A].util+=+r.cant||0;C(A,r.pid).entro+=+r.cant||0})});
   allTickets().forEach(t=>{if(t.anulado||!(t.ts>t0&&t.ts<=t1))return;(t.items||[]).forEach(i=>{{const A0=i.cat||cat(i.pid);if(out[A0])out[A0].vtaP+=+i.sub||0}const pr=i.partes&&typeof i.partes==='object'?i.partes:{[i.pid]:+i.cant||0};
     Object.entries(pr).forEach(([pid,kg])=>{const A=cat(pid);if(!out[A]||!base(pid))return;out[A].vend+=+kg||0;C(A,pid).salio+=+kg||0})})});
-  Object.values(S.elaboraciones||{}).forEach(e=>{if(!(e.ts>t0&&e.ts<=t1))return;(e.cortes||[]).forEach(x=>{const pr=x.partes&&typeof x.partes==='object'?x.partes:{[x.pid]:+x.kg||0};
-    Object.entries(pr).forEach(([pid,kg])=>{const A=cat(pid);if(!out[A]||!base(pid))return;out[A].elab+=+kg||0;C(A,pid).salio+=+kg||0})})});
+  Object.values(S.elaboraciones||{}).forEach(e=>{if(!(e.ts>t0&&e.ts<=t1))return;const tp=elabPic(e)&&base(e.destino);(e.cortes||[]).forEach(x=>{const pr=x.partes&&typeof x.partes==='object'?x.partes:{[x.pid]:+x.kg||0};
+    Object.entries(pr).forEach(([pid,kg])=>{const A=cat(pid);if(!out[A]||!base(pid))return;C(A,pid).salio+=+kg||0;if(tp&&cat(e.destino)===A)C(A,e.destino).entro+=+kg||0;else out[A].elab+=+kg||0})})});
   [[P.foto,'habia'],[R.foto,'quedo']].forEach(([F,k])=>Object.entries(F).forEach(([pid,v])=>{const A=cat(pid);if(!out[A])return;out[A][k+'V']+=(+(v||[])[0]||0)*(+(v||[])[1]||0);if(!base(pid))return;const kg=+(v||[])[0]||0;out[A][k]+=kg;C(A,pid)[k]+=kg}));
   /* Insumos de elaborados (pan rallado, huevo...) usados en la semana: se reparten por los kilos elaborados de cada animal */
   let insT=0;Object.values(S.mermas||{}).forEach(doc=>Object.values(doc.consumos||{}).forEach(c=>{if(c.recuento===R.id&&+c.cant>0)insT+=c.cant*(+c.costo||0)}));
-  const kgE={};let kgET=0;Object.values(S.elaboraciones||{}).forEach(e=>{if(!(e.ts>t0&&e.ts<=t1))return;const A=cat(e.destino);const k=+e.kgFinal||0;kgET+=k;if(out[A])kgE[A]=(kgE[A]||0)+k});
+  const kgE={};let kgET=0;Object.values(S.elaboraciones||{}).forEach(e=>{if(!(e.ts>t0&&e.ts<=t1)||elabPic(e))return;const A=cat(e.destino);const k=+e.kgFinal||0;kgET+=k;if(out[A])kgE[A]=(kgE[A]||0)+k});
   RINDE_A.forEach(A=>{const o=out[A];o.insP=kgET?insT*(kgE[A]||0)/kgET:0;o.costoSem=o.compP+o.habiaV-o.quedoV+o.insP;o.gan=o.vtaP-o.costoSem;o.salioMedias=o.vend+o.elab+o.quedo-o.habia;o.rinde=o.comp?o.salioMedias/o.comp:null;o.rindeEst=o.comp?o.util/o.comp:null;o.dif=o.util+o.habia-o.vend-o.elab-o.quedo;
     o.alertas=Object.entries(o.c).map(([pid,x])=>{const esp=x.habia+x.entro-x.quedo,d=x.salio-esp;return {pid,nombre:(prod(pid)||{}).nombre||pid,esp,salio:x.salio,d,pc:esp>0?d/esp:null}}).filter(x=>Math.abs(x.d)>=Math.max(1.5,0.15*Math.max(x.esp,x.salio))).sort((a,b)=>Math.abs(b.d)-Math.abs(a.d))});
   return out}
@@ -2579,6 +2582,7 @@ ofcart:el=>{(ui.of||(ui.of={})).cart=el.dataset.v;render()},ofpag:el=>{(ui.of||(
   semE:el=>{ui.semE=masDias(ui.semE||lunes(ymd()),+el.dataset.v);render()},
   ir:el=>{location.hash=el.dataset.v},
   nuevaelab:()=>elabModal(),
+  nuevapic:()=>elabModal(null,true),
   editelab:el=>elabModal(el.dataset.id),
   addelrow:()=>{M.rows.push({pid:'',kg:''});M.draw()},
   rmerow:el=>{M.rows.splice(+el.dataset.k,1);if(!M.rows.length)M.rows.push({pid:'',kg:''});M.draw()},
@@ -2589,11 +2593,11 @@ ofcart:el=>{(ui.of||(ui.of={})).cart=el.dataset.v;render()},ofpag:el=>{(ui.of||(
     const kg=r3(cortes.reduce((s,c)=>s+c.kg,0)),costoCarne=Math.round(cortes.reduce((s,c)=>s+c.kg*c.costo,0));
     const oldKg=M.editId&&S.elaboraciones[M.editId]&&S.elaboraciones[M.editId].fecha>=masDias(ymd(),-29)?+S.elaboraciones[M.editId].kg||0:0;
     if(M.editId){const old=S.elaboraciones[M.editId];if(old)aplicarElab(old,1)}
-    const id=M.editId||uid(),e={fecha,ts:M.editId?(S.elaboraciones[M.editId]||{}).ts||Date.now():Date.now(),destino:dest,destNombre:dp.nombre,cortes,kg,costoCarne};
+    const id=M.editId||uid(),e=Object.assign({fecha,ts:M.editId?(S.elaboraciones[M.editId]||{}).ts||Date.now():Date.now(),destino:dest,destNombre:dp.nombre,cortes,kg,costoCarne},esPicada(dp)?{picada:true,rinde:1,kgFinal:kg}:{});
     aplicarElab(e,-1);
-    const i30=insumos30(ymd()),oldE=M.editId&&S.elaboraciones[M.editId],oldM=oldE&&!esPic(oldE.destNombre)?oldKg:0,pic=esPic(dp.nombre),ins=(i30.gT>0?i30.gT/Math.max(0.001,i30.kg-oldKg+kg):0)+(!pic&&i30.gM>0?i30.gM/Math.max(0.001,i30.kgM-oldM+kg):0),cb=kg>0?costoCarne/kg+ins:0,d=S.productos[dest],st=Math.max(0,(+d.stock||0)-kg);
+    const i30=insumos30(ymd()),oldE=M.editId&&S.elaboraciones[M.editId],oldM=oldE&&!esPic(oldE.destNombre)?oldKg:0,pic=esPic(dp.nombre),ins=esPicada(dp)?0:(i30.gT>0?i30.gT/Math.max(0.001,i30.kg-oldKg+kg):0)+(!pic&&i30.gM>0?i30.gM/Math.max(0.001,i30.kgM-oldM+kg):0),cb=kg>0?costoCarne/kg+ins:0,d=S.productos[dest],st=Math.max(0,(+d.stock||0)-kg);
     if(cb>0)save('productos',dest,{costo:Math.round(st>0&&+d.costo>0?(st*(+d.costo)+kg*cb)/(st+kg):cb)});
-    replaceDoc('elaboraciones',id,e);closeModal();toast((M.editId?'Corregido':'Registrado')+': '+fkg(kg)+' de carne para '+dp.nombre+'.')},
+    replaceDoc('elaboraciones',id,e);closeModal();toast((M.editId?'Corregido':'Registrado')+': '+fkg(kg)+(esPicada(dp)?' llevados a la picada.':' de carne para '+dp.nombre+'.'))},
   rmelab:el=>{const e=S.elaboraciones[el.dataset.id];if(!e)return;confirmModal('Borrar registro','Se devuelven '+fkg(e.kg)+' al stock de los cortes y se descuentan de '+esc(e.destNombre||'')+'.','Borrar',()=>{aplicarElab(e,1);removeDoc('elaboraciones',el.dataset.id);closeModal();toast('Registro borrado.')},true)},
   mespp:el=>{ui.mesPP=addMonth(ui.mesPP||ym(),+el.dataset.v);render()},
   ppmix:el=>{const pid=el.dataset.p,p=S.proveedores[pid];const v=deudaCompras().find(x=>x.pid===pid&&x.id===el.dataset.id);if(!p||!v||v.pend<=0)return;M={pid,ref:v.id,pend:v.pend,det:v.compra?compraDesc(v.compra)+' del '+fdc(v.fecha):'compra del '+fdc(v.fecha)};
