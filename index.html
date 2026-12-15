@@ -1629,7 +1629,10 @@ function rindeSemana(R,P){if(!R||!P||!R.foto||!P.foto)return null;const t0=P.ts,
   Object.values(S.elaboraciones||{}).forEach(e=>{if(!(e.ts>t0&&e.ts<=t1))return;(e.cortes||[]).forEach(x=>{const pr=x.partes&&typeof x.partes==='object'?x.partes:{[x.pid]:+x.kg||0};
     Object.entries(pr).forEach(([pid,kg])=>{const A=cat(pid);if(!out[A]||!base(pid))return;out[A].elab+=+kg||0;C(A,pid).salio+=+kg||0})})});
   [[P.foto,'habia'],[R.foto,'quedo']].forEach(([F,k])=>Object.entries(F).forEach(([pid,v])=>{const A=cat(pid);if(!out[A])return;out[A][k+'V']+=(+(v||[])[0]||0)*(+(v||[])[1]||0);if(!base(pid))return;const kg=+(v||[])[0]||0;out[A][k]+=kg;C(A,pid)[k]+=kg}));
-  RINDE_A.forEach(A=>{const o=out[A];o.costoSem=o.compP+o.habiaV-o.quedoV;o.gan=o.vtaP-o.costoSem;o.salioMedias=o.vend+o.elab+o.quedo-o.habia;o.rinde=o.comp?o.salioMedias/o.comp:null;o.rindeEst=o.comp?o.util/o.comp:null;o.dif=o.util+o.habia-o.vend-o.elab-o.quedo;
+  /* Insumos de elaborados (pan rallado, huevo...) usados en la semana: se reparten por los kilos elaborados de cada animal */
+  let insT=0;Object.values(S.mermas||{}).forEach(doc=>Object.values(doc.consumos||{}).forEach(c=>{if(c.recuento===R.id&&+c.cant>0)insT+=c.cant*(+c.costo||0)}));
+  const kgE={};let kgET=0;Object.values(S.elaboraciones||{}).forEach(e=>{if(!(e.ts>t0&&e.ts<=t1))return;const A=cat(e.destino);const k=+e.kgFinal||0;kgET+=k;if(out[A])kgE[A]=(kgE[A]||0)+k});
+  RINDE_A.forEach(A=>{const o=out[A];o.insP=kgET?insT*(kgE[A]||0)/kgET:0;o.costoSem=o.compP+o.habiaV-o.quedoV+o.insP;o.gan=o.vtaP-o.costoSem;o.salioMedias=o.vend+o.elab+o.quedo-o.habia;o.rinde=o.comp?o.salioMedias/o.comp:null;o.rindeEst=o.comp?o.util/o.comp:null;o.dif=o.util+o.habia-o.vend-o.elab-o.quedo;
     o.alertas=Object.entries(o.c).map(([pid,x])=>{const esp=x.habia+x.entro-x.quedo,d=x.salio-esp;return {pid,nombre:(prod(pid)||{}).nombre||pid,esp,salio:x.salio,d,pc:esp>0?d/esp:null}}).filter(x=>Math.abs(x.d)>=Math.max(1.5,0.15*Math.max(x.esp,x.salio))).sort((a,b)=>Math.abs(b.d)-Math.abs(a.d))});
   return out}
 function rindeHtml(rid){const L=recuentosList(),i=L.findIndex(r=>r.id===rid),R=L[i],P=L[i+1];const W=rindeSemana(R,P);
@@ -1642,7 +1645,7 @@ function rindeHtml(rid){const L=recuentosList(),i=L.findIndex(r=>r.id===rid),R=L
      <div><span class="sl">Rinde real</span><span class="sv ${mal?'neg-v':'pos-v'}">${o.rinde!=null?pct(o.rinde):'—'}</span><span class="ss">${o.rindeEst!=null?'el despiece usa '+pct(o.rindeEst):''}</span></div>
      <div><span class="sl">Diferencia</span><span class="sv ${o.dif>0?'neg-v':''}">${fkg(Math.round(o.dif*10)/10)}</span><span class="ss">${o.util+o.habia>0?pct(o.dif/(o.util+o.habia))+' de lo disponible':''}</span></div></div>
     <div class="strip" style="margin-top:8px"><div><span class="sl">Vendido</span><span class="sv">${money(o.vtaP)}</span><span class="ss">${A==='Vacuno'?'carne, milanesas y hamburguesas':'pollo y milanesas de pollo'}</span></div>
-     <div><span class="sl">Costo de la semana</span><span class="sv">${money(o.costoSem)}</span><span class="ss">comprado ${money(o.compP)} + había ${money(o.habiaV)} − quedó ${money(o.quedoV)}</span></div>
+     <div><span class="sl">Costo de la semana</span><span class="sv">${money(o.costoSem)}</span><span class="ss">comprado ${money(o.compP)} + había ${money(o.habiaV)} − quedó ${money(o.quedoV)}${o.insP?' + insumos '+money(o.insP):''}</span></div>
      <div><span class="sl">Ganancia de la semana</span><span class="sv ${o.gan<0?'neg-v':'pos-v'}">${money(o.gan)}</span><span class="ss">${o.vtaP?pct(o.gan/o.vtaP)+' de lo vendido, ya con la merma':''}</span></div></div>
     ${h.length>1?`<p class="small" style="margin:8px 0 0">Semanas anteriores: ${h.map(x=>`${fdc(x.f)} <b>${pct(x.v)}</b>`).join(' · ')}</p>`:''}
     ${o.alertas.length?`<details style="margin-top:10px" ${ui.rindeOpen===A?'open':''}><summary class="small"><b>${o.alertas.length} cortes que no cierran</b> con lo que da ${A==='Vacuno'?'la media':'el cajón'} (no es merma: avisa si un corte se vende como otro o se va a picada)</summary>
