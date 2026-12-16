@@ -302,7 +302,12 @@ function precioEf(p){if(ui.may&&p&&+p.precioMay>0)return +p.precioMay;return enO
 function escala(p){if(ui.may)return null;const e=p&&p.escala;return e&&+e.desde>0&&+e.precio>0&&+e.precio<precioEf(p)?{desde:+e.desde,precio:+e.precio}:null}
 function precioPara(p,cant){const e=escala(p);return e&&cant>=e.desde-0.001?e.precio:precioEf(p)}
 function deImporte(p,imp){const e=escala(p);if(e&&imp/e.precio>=e.desde-0.001)return {cant:r3(imp/e.precio),precio:e.precio,esc:true};const pr=precioEf(p);return {cant:r3(imp/pr),precio:pr,esc:false}}
-function escTxt(p){const e=escala(p);return e?'Desde '+(p.unidad==='u'?e.desde+' u':fkg(e.desde))+': '+money(e.precio):''}
+/* Promo combinable: cortes con el mismo precio por cantidad (escala.mix) suman sus kilos para llegar al mínimo */
+function mixKey(p){const e=escala(p);return e&&p.escala&&p.escala.mix?e.desde+'|'+e.precio:null}
+function recalcMix(){if(ui.may)return;const g={};ui.cart.forEach(i=>{if(i.emp||i.combo)return;const k=mixKey(cat.productos[i.pid]);if(k)g[k]=(g[k]||0)+(+i.cant||0)});
+  ui.cart.forEach(i=>{if(i.emp||i.combo)return;const p=cat.productos[i.pid],k=mixKey(p);if(!k)return;const e=escala(p),tot=Math.max(g[k],+i.cant||0),pr=tot>=e.desde-0.001?e.precio:precioEf(p);
+    i.mixEsc=pr===e.precio&&(+i.cant||0)<e.desde-0.001;if(pr!==i.precio){i.precio=pr;i.imp=null;i.escala=pr<precioEf(p);i.oferta=enOferta(p)&&!i.escala}})}
+function escTxt(p){const e=escala(p);return e?'Desde '+(p.unidad==='u'?e.desde+' u':fkg(e.desde))+': '+money(e.precio)+(p.escala.mix?' (se combina con otros cortes de la promo)':''):''}
 function prodList(){return Object.keys(cat.productos).map(id=>Object.assign({},cat.productos[id],{id})).filter(p=>p.activo!==false&&p.cat!=='Insumos').sort((a,b)=>(catIdx(a.cat)-catIdx(b.cat))||String(a.nombre).localeCompare(b.nombre))}
 function letras(){return cfg().condicion==='RI'?['B','A']:['C']}
 
@@ -505,7 +510,7 @@ const cartTotal=()=>ui.cart.reduce((s,i)=>s+itemSub(i),0);
 const redondeo=t=>t>100?Math.round(t/100)*100-t:0;
 const totalCobro=()=>{const t=cartTotal();return t+redondeo(t)};
 function renderCart(){
-  const c=$('#cartbar');if(!c)return;
+  recalcMix();const c=$('#cartbar');if(!c)return;
   if(ui.view!=='vender'){c.innerHTML='';c.className='';return}
   c.className='cartbar';
   c.innerHTML='<button class="tot" data-a="cobro" '+(ui.cart.length?'':'disabled')+'><span>'+(ui.cart.length?ui.cart.length+(ui.cart.length===1?' producto':' productos')+', tocá para ver':'Ticket vacío')+'</span><b class="num">'+money(totalCobro())+'</b></button>'+
@@ -559,7 +564,7 @@ function handleScan(code){
 /* Cobro: acá se decide si se factura o solo se registra */
 function billsFor(t){const out=[t];[1000,5000,10000,20000].forEach(u=>{const v=Math.ceil(t/u)*u;if(v>t&&out.indexOf(v)<0)out.push(v)});return out.slice(0,4)}
 function openCobro(){
-  if(!ui.cart.length){closeModal();return}
+  if(!ui.cart.length){closeModal();return}recalcMix();
   if(ui.fact===null)ui.fact=caja.defFact==='si'&&serverOn()?letras()[0]:'no';
   if(ui.may){ui.emp=null;if(ui.neg&&cat.clientes[ui.neg]){if(ui.medio==='cc'){ui.cliente=ui.neg;ui.cliNom=cat.clientes[ui.neg].nombre}const cu=String(cat.clientes[ui.neg].cuit||'');if(ui.fact==='A'&&!ui.doc&&cu){ui.doc=cu;ui.docNom=cat.clientes[ui.neg].nombre}}}
   if(ui.emp&&cat.clientes[ui.emp]){ui.medio='cc';ui.mix=null;ui.cliente=ui.emp;ui.cliNom=cat.clientes[ui.emp].nombre;ui.fact='no';empPrecios(true)}else if(ui.emp){ui.emp=null;empPrecios(false)}
@@ -567,7 +572,7 @@ function openCobro(){
   const tb=cartTotal(),t=tb+redondeo(tb),paga=num(ui.paga),cl=Object.keys(cat.clientes).map(id=>[id,cat.clientes[id]]).sort((a,b)=>String(a[1].nombre).localeCompare(b[1].nombre));
   const L=letras(),canFact=serverOn();
   let h='<div class="mh"><div><h2>Cobrar</h2></div><button class="x" data-a="close" aria-label="Cerrar">×</button></div>'+
-    '<ul class="tk">'+ui.cart.map((i,k)=>'<li><div class="t" data-a="edititem" data-k="'+k+'"><b>'+esc(i.nombre)+'</b><span class="num">'+qty(i.cant,i.unidad)+' × '+money(i.precio)+'</span></div><span class="s num">'+money(itemSub(i))+'</span><button class="x" data-a="rmitem" data-k="'+k+'" aria-label="Quitar">×</button></li>').join('')+'</ul>'+
+    '<ul class="tk">'+ui.cart.map((i,k)=>'<li><div class="t" data-a="edititem" data-k="'+k+'"><b>'+esc(i.nombre)+'</b><span class="num">'+qty(i.cant,i.unidad)+' × '+money(i.precio)+(i.mixEsc?' <i class="b ok">promo combinada</i>':'')+'</span></div><span class="s num">'+money(itemSub(i))+'</span><button class="x" data-a="rmitem" data-k="'+k+'" aria-label="Quitar">×</button></li>').join('')+'</ul>'+
     (()=>{const r=t-tb;return r?'<div class="kv muted" style="margin-top:6px"><span>Suma</span><span class="num">'+money(tb)+'</span></div><div class="kv muted"><span>Redondeo</span><span class="num">'+(r>0?'+':'−')+money(Math.abs(r))+'</span></div><div class="total"><span class="muted">Total a cobrar</span><b class="num">'+money(t)+'</b></div>':'<div class="total"><span class="muted">Total</span><b class="num">'+money(t)+'</b></div>'})()+
     (ui.may?'<div class="lbl">Negocio</div>'+(negocios().length?'<div class="chips">'+negocios().map(x=>'<button class="chip'+(ui.neg===x[0]?' on':'')+'" data-a="negpick" data-v="'+x[0]+'">'+(ui.neg===x[0]?'✓ ':'')+esc(x[1])+'</button>').join('')+'</div>':'<p class="small muted">No hay negocios cargados. Se dan de alta en el panel, en Negocios.</p>'):'')+
     (!ui.may&&empleados().length?'<div class="lbl">Venta a empleado</div><div class="chips">'+empleados().map(x=>'<button class="chip'+(ui.emp===x[0]?' on':'')+'" data-a="emppick" data-v="'+x[0]+'">'+(ui.emp===x[0]?'✓ ':'')+esc(x[1])+'</button>').join('')+'</div>'+(ui.emp?'<p class="small" style="margin:4px 0 0">Va a la cuenta de <b>'+esc((cat.clientes[ui.emp]||{}).nombre||'')+'</b>, cada corte al precio de empleado.'+(ui.cart.some(i=>i.empSin)?' <span style="color:var(--bad)">Algún corte no tiene costo cargado y va a precio normal.</span>':'')+'</p>':''):'')+
@@ -681,7 +686,7 @@ function cargarOtras(force){if(!serverOn()||!sess||otrasCargando)return;if(!forc
   api.rpc('ventas_dia_otras',{p_fecha:f,p_caja:String(caja.num)},{timeout:12000}).then(r=>{otras=(r||[]).map(t=>({id:'o:'+t.id,n:t.n,ts:+t.ts||0,total:+t.total||0,medio:t.medio,pagos:t.pagos,items:t.items||[],factura:t.factura||'no',fiscal:t.fiscal||{estado:'no'},anulada:!!t.anulado,cajaOtra:String(t.caja||''),sync:'ok',fecha:f}));otrasTs=Date.now();otrasCargando=false;if(ui.view==='ventas')renderBody()}).catch(()=>{otrasCargando=false;otrasTs=Date.now()})}
 function otraModal(id){const v=otras.find(x=>x.id===id);if(!v)return;
   let h='<div class="mh"><div><h2>Caja '+esc(v.cajaOtra)+' · Ticket '+v.n+'</h2><span class="muted small">'+fdc(v.fecha)+' '+hhmm(v.ts)+', '+esc(MEDIOS[v.medio]||v.medio||'')+'</span></div><button class="x" data-a="close" aria-label="Cerrar">×</button></div>'+
-    '<div style="margin-bottom:8px">'+estadoBadges(v)+'</div><ul class="tk">'+v.items.map(i=>'<li><div class="t"><b>'+esc(i.nombre)+'</b><span class="num">'+qty(i.cant,i.unidad)+' × '+money(i.precio)+'</span></div><span class="s num">'+money(i.sub)+'</span></li>').join('')+'</ul>'+
+    '<div style="margin-bottom:8px">'+estadoBadges(v)+'</div><ul class="tk">'+v.items.map(i=>'<li><div class="t"><b>'+esc(i.nombre)+'</b><span class="num">'+qty(i.cant,i.unidad)+' × '+money(i.precio)+(i.mixEsc?' <i class="b ok">promo combinada</i>':'')+'</span></div><span class="s num">'+money(i.sub)+'</span></li>').join('')+'</ul>'+
     '<div class="total"><span class="muted">Total</span><b class="num">'+money(v.total)+'</b></div>';
   if(v.fiscal.estado==='ok')h+='<div class="box small"><div class="kv"><span>Comprobante</span><b>Factura '+esc(v.factura)+' '+pad(v.fiscal.ptoVta,4)+'-'+pad(v.fiscal.numero,8)+'</b></div><div class="kv"><span>CAE</span><b>'+esc(v.fiscal.cae||'')+'</b></div></div>';
   h+='<p class="small muted">Esta venta se hizo en otra caja. Para reimprimirla o facturarla, hacelo desde esa caja.</p>';openModal(h)}
@@ -701,7 +706,7 @@ function ventaModal(id){
   const v=ventas[id];if(!v)return;M={ventaId:id};
   let h='<div class="mh"><div><h2>Ticket '+v.n+'</h2><span class="muted small">'+fdc(v.fecha)+' '+hhmm(v.ts)+', '+medioTxt(v)+(v.cliente&&cat.clientes[v.cliente]?', '+esc(cat.clientes[v.cliente].nombre):'')+'</span></div><div style="display:flex;gap:6px;align-items:flex-start">'+(!v.anulada&&serverOn()?'<button class="btn ghost sm" style="color:var(--bad);border:1.5px solid var(--bad);padding:4px 12px" data-a="anular" data-id="'+v.id+'">Anular</button>':'')+'<button class="x" data-a="close" aria-label="Cerrar">×</button></div></div>'+
     '<div style="margin-bottom:8px">'+estadoBadges(v)+'</div>'+
-    '<ul class="tk">'+v.items.map(i=>'<li><div class="t"><b>'+esc(i.nombre)+'</b><span class="num">'+qty(i.cant,i.unidad)+' × '+money(i.precio)+'</span></div><span class="s num">'+money(i.sub)+'</span></li>').join('')+'</ul>'+
+    '<ul class="tk">'+v.items.map(i=>'<li><div class="t"><b>'+esc(i.nombre)+'</b><span class="num">'+qty(i.cant,i.unidad)+' × '+money(i.precio)+(i.mixEsc?' <i class="b ok">promo combinada</i>':'')+'</span></div><span class="s num">'+money(i.sub)+'</span></li>').join('')+'</ul>'+
     '<div class="total"><span class="muted">Total</span><b class="num">'+money(v.total)+'</b></div>';
   if(v.fiscal.estado==='ok')h+='<div class="box small"><div class="kv"><span>Comprobante</span><b>Factura '+v.factura+' '+pad(v.fiscal.ptoVta,4)+'-'+pad(v.fiscal.numero,8)+'</b></div><div class="kv"><span>CAE</span><b>'+esc(v.fiscal.cae)+'</b></div><div class="kv"><span>Vencimiento CAE</span><b>'+esc(v.fiscal.caeVto||'')+'</b></div></div>';
   if(v.nc&&v.nc.estado==='ok')h+='<div class="box small"><div class="kv"><span>Nota de crédito</span><b>'+esc(v.nc.tipo)+' '+pad(v.nc.ptoVta,4)+'-'+pad(v.nc.numero,8)+'</b></div><div class="kv"><span>CAE</span><b>'+esc(v.nc.cae)+'</b></div>'+(POS?'<button class="btn sm" style="margin-top:6px" data-a="impnc" data-id="'+v.id+'">Reimprimir nota de crédito</button>':'')+'</div>';
@@ -1203,7 +1208,7 @@ Object.assign(ACT,{
     const esd=num($('#p-esd').value),esp=num($('#p-esp').value);
     if((esd>0)!==(esp>0)){toast('Para el precio por cantidad completá desde cuánto y el precio.');b.disabled=false;b.textContent='Guardar';return}
     if(esp>0&&esp>=pre){toast('El precio por cantidad tiene que ser menor al precio normal.');b.disabled=false;b.textContent='Guardar';return}
-    const patch={nombre:nom,cat:c,precio:pre,unidad:M.unidad,plu:plu,activo:true,oferta:of>0?{precio:of,hasta:ofh||''}:null,escala:esp>0?{desde:esd,precio:esp}:null};
+    const patch={nombre:nom,cat:c,precio:pre,unidad:M.unidad,plu:plu,activo:true,oferta:of>0?{precio:of,hasta:ofh||''}:null,escala:esp>0?Object.assign({desde:esd,precio:esp},p&&p.escala&&p.escala.mix?{mix:true}:{}):null};
     if(!M.prodId)Object.assign(patch,{stock:0,costo:0,minimo:0});
     const was=M.prodId;await prodSave(id,patch);M={};$('#modal').innerHTML='';toast(was?'Producto actualizado.':'Producto guardado.');renderBody()}),
   proddel:guard(async()=>{const p=cat.productos[M.prodId];if(!p||!confirm('¿Eliminar '+p.nombre+'? Deja de aparecer en la caja. Las ventas pasadas se mantienen.'))return;

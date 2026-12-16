@@ -683,7 +683,7 @@ function precioEf(p){return enOferta(p)?+p.oferta.precio:(+p.precio||0)}
 function escala(p){const e=p&&p.escala;return e&&+e.desde>0&&+e.precio>0&&+e.precio<precioEf(p)?{desde:+e.desde,precio:+e.precio}:null}
 function precioPara(p,cant){const e=escala(p);return e&&cant>=e.desde-0.001?e.precio:precioEf(p)}
 function cantDeImporte(p,imp){const e=escala(p);if(e&&imp/e.precio>=e.desde-0.001)return r3(imp/e.precio);return r3(imp/precioEf(p))}
-function escTxt(p){const e=escala(p);return e?'Desde '+(p.unidad==='u'?e.desde+' u':fkg(e.desde))+': '+money(e.precio):''}
+function escTxt(p){const e=escala(p);return e?'Desde '+(p.unidad==='u'?e.desde+' u':fkg(e.desde))+': '+money(e.precio)+(p.escala.mix?' (combinable)':''):''}
 function prodList(){return Object.entries(S.productos).map(([id,p])=>({...p,id})).filter(p=>p.activo!==false).sort((a,b)=>(catIdx(a.cat)-catIdx(b.cat))||String(a.nombre).localeCompare(b.nombre))}
 function prod(id){const p=S.productos[id];return p?{...p,id}:null}
 const cartTotal=()=>ui.cart.reduce((s,i)=>s+Math.round(i.cant*i.precio),0);
@@ -2141,6 +2141,7 @@ function prodModal(id){
   <label class="f"><span>Oferta hasta (opcional)</span><input id="p-ofh" type="date" value="${esc(p.oferta&&p.oferta.hasta||'')}"></label>
   <label class="f"><span>Precio por cantidad: desde (kg o u)</span><input id="p-esd" type="number" min="0" step="0.5" value="${esc(p.escala&&p.escala.desde||'')}" placeholder="Ej: 2"></label>
   <label class="f"><span>Precio por cantidad</span><input id="p-esp" type="number" min="0" step="10" value="${esc(p.escala&&p.escala.precio||'')}" placeholder="Vacío = sin precio x cantidad"></label>
+  <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input id="p-esmix" type="checkbox" style="width:18px;height:18px" ${p.escala&&p.escala.mix?'checked':''}><span style="margin:0">Se combina con otros cortes del mismo precio por cantidad (ej. 1 kg + 1 kg)</span></label>
   <label class="f"><span>Costo</span><input id="p-costo" type="number" min="0" step="10" value="${esc(p.costo)}"></label>
   <label class="f"><span>Stock actual</span><input id="p-stock" type="number" step="0.001" value="${esc(p.stock)}"></label>
   <label class="f"><span>Stock mínimo</span><input id="p-min" type="number" min="0" step="0.5" value="${esc(p.minimo)}"></label>
@@ -2692,7 +2693,7 @@ ofcart:el=>{(ui.of||(ui.of={})).cart=el.dataset.v;render()},ofpag:el=>{(ui.of||(
     const esd=num($('#p-esd').value),esp=num($('#p-esp').value);
     if((esd>0)!==(esp>0)){toast('Para el precio por cantidad completá desde cuánto y el precio.');return}
     if(esp>0&&esp>=d.precio){toast('El precio por cantidad tiene que ser menor al precio de venta.');return}
-    d.escala=esp>0?{desde:esd,precio:esp}:null;
+    d.escala=esp>0?Object.assign({desde:esd,precio:esp},($('#p-esmix')||{}).checked?{mix:true}:{}):null;
     const id=M.pid||uid();save('productos',id,d);closeModal();toast('Producto guardado.')},
   delprod:()=>{const id=M.pid;confirmModal('Eliminar producto','El producto deja de aparecer en ventas y stock. Las ventas pasadas se mantienen.','Eliminar',()=>save('productos',id,{activo:false}))},
   merma:()=>mermaModal(),
