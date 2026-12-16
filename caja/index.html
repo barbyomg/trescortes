@@ -1208,7 +1208,7 @@ Object.assign(ACT,{
     const esd=num($('#p-esd').value),esp=num($('#p-esp').value);
     if((esd>0)!==(esp>0)){toast('Para el precio por cantidad completá desde cuánto y el precio.');b.disabled=false;b.textContent='Guardar';return}
     if(esp>0&&esp>=pre){toast('El precio por cantidad tiene que ser menor al precio normal.');b.disabled=false;b.textContent='Guardar';return}
-    const patch={nombre:nom,cat:c,precio:pre,unidad:M.unidad,plu:plu,activo:true,oferta:of>0?{precio:of,hasta:ofh||''}:null,escala:esp>0?Object.assign({desde:esd,precio:esp},p&&p.escala&&p.escala.mix?{mix:true}:{}):null};
+    const patch={nombre:nom,cat:c,precio:pre,unidad:M.unidad,plu:plu,activo:true,oferta:of>0?{precio:of,hasta:ofh||''}:null,escala:esp>0?Object.assign({desde:esd,precio:esp},(()=>{const q=M.prodId&&cat.productos[M.prodId];return q&&q.escala&&q.escala.mix?{mix:true}:{}})()):null};
     if(!M.prodId)Object.assign(patch,{stock:0,costo:0,minimo:0});
     const was=M.prodId;await prodSave(id,patch);M={};$('#modal').innerHTML='';toast(was?'Producto actualizado.':'Producto guardado.');renderBody()}),
   proddel:guard(async()=>{const p=cat.productos[M.prodId];if(!p||!confirm('¿Eliminar '+p.nombre+'? Deja de aparecer en la caja. Las ventas pasadas se mantienen.'))return;
