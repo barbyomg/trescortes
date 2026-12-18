@@ -1,5 +1,5 @@
 <!doctype html>
-<!--caja-apk:20261218-1318-->
+<!--caja-apk:20261218-1322-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -1277,6 +1277,10 @@ function cfDraw() {
   const d = $(".md");
   if (!d || !M.cf) return;
   const f = M.cf;
+  if (f.edit && !f.ok) {
+    d.innerHTML = cfEditHtml(), cfEditTot();
+    return;
+  }
   if (f.ok) {
     d.innerHTML = '<h2>Cobro registrado</h2><div class="box"><div class="kv"><span>' + esc(f.ok.nombre) + '</span><b class="num">' + money(f.ok.monto) + '</b></div><div class="kv"><span>Forma de pago</span><b>' + esc(f.ok.medioL) + '</b></div><div class="kv"><span>Le queda debiendo</span><b class="num">' + money(Math.max(0, f.ok.saldo)) + "</b></div></div>" + (f.ok.medio === "efectivo" ? '<p class="small muted">Entra al efectivo del caj\xF3n: se suma en la pesta\xF1a Cierre.</p>' : "") + '<div style="display:flex;gap:8px;margin-top:12px"><button class="btn" data-a="cfprint">Imprimir comprobante</button><button class="btn pri" data-a="cfx" style="flex:1">Listo</button></div>';
     return;
@@ -1286,7 +1290,40 @@ function cfDraw() {
     return;
   }
   const c = f.lst[f.sel];
-  d.innerHTML = '<div class="mh" style="justify-content:space-between"><h2 style="margin:0">Cobrar fiado</h2><button class="x" data-a="cfx" aria-label="Cerrar">\xD7</button></div><div class="box"><div class="kv"><span><b>' + esc(c.nombre) + '</b></span><b class="num">debe ' + money(c.saldo) + '</b></div></div><label class="f"><span>Cu\xE1nto paga</span><input id="cf-m" type="number" inputmode="decimal" min="0" value="' + (f.monto != null ? f.monto : Math.round(c.saldo)) + '"></label><div class="lbl">Forma de pago</div><div class="chips">' + CF_MED.map((x) => '<button class="chip' + (f.medio === x[0] ? " on" : "") + '" data-a="cfmed" data-v="' + x[0] + '">' + x[1] + "</button>").join("") + '</div><div style="display:flex;gap:8px;margin-top:14px"><button class="btn" data-a="cfsel" data-v="">Otro cliente</button><button class="btn pri big" data-a="cfok" style="flex:1">Registrar cobro</button></div>';
+  d.innerHTML = '<div class="mh" style="justify-content:space-between"><h2 style="margin:0">Cobrar fiado</h2><button class="x" data-a="cfx" aria-label="Cerrar">\xD7</button></div><div class="box"><div class="kv"><span><b>' + esc(c.nombre) + '</b></span><b class="num">debe ' + money(c.saldo) + '</b></div></div><label class="f"><span>Cu\xE1nto paga</span><input id="cf-m" type="number" inputmode="decimal" min="0" value="' + (f.monto != null ? f.monto : Math.round(c.saldo)) + '"></label><div class="lbl">Forma de pago</div><div class="chips">' + CF_MED.map((x) => '<button class="chip' + (f.medio === x[0] ? " on" : "") + '" data-a="cfmed" data-v="' + x[0] + '">' + x[1] + "</button>").join("") + '</div><div style="display:flex;gap:8px;margin-top:14px"><button class="btn" data-a="cfsel" data-v="">Otro cliente</button><button class="btn pri big" data-a="cfok" style="flex:1">Registrar cobro</button></div>' + cfTkHtml();
+}
+function cfTkHtml() {
+  const f = M.cf;
+  if (!f || !f.sel) return "";
+  const L = f.tk;
+  return '<div class="lbl" style="margin-top:16px">Tickets al fiado</div>' + (L == null ? '<p class="small muted">Buscando tickets\u2026</p>' : L.length ? '<div class="cflist" style="max-height:none">' + L.map((t, i) => '<div class="cfrow" style="flex-wrap:wrap"><span style="flex:1;min-width:0"><b>Ticket ' + esc(t.n || "") + '</b> <span class="small muted">' + fdc(t.fecha) + (t.corregido ? " \xB7 corregido" : "") + '</span><br><span class="small muted">' + (t.items || []).map((x) => esc(x.nombre) + " " + qty(x.cant, x.unidad)).join(" \xB7 ") + '</span></span><b class="num">' + money(t.total) + "</b>" + (t.medio === "cc" && !t.facturado ? '<button class="btn sm" data-a="cfedit" data-v="' + i + '" style="margin-left:8px">Corregir</button>' : '<span class="small muted" style="margin-left:8px">' + (t.facturado ? "facturado" : "") + "</span>") + "</div>").join("") + "</div>" : '<p class="small muted">No hay tickets al fiado de los \xFAltimos meses.</p>');
+}
+async function cfCargarTk() {
+  const f = M.cf;
+  if (!f || !f.sel) return;
+  const sel = f.sel;
+  f.tk = null;
+  try {
+    const r = await api.rpc("tickets_fiado_cliente", { p_cliente: sel }, { timeout: 12e3 });
+    M.cf === f && f.sel === sel && (f.tk = r || [], f.edit || cfDraw());
+  } catch (e) {
+    M.cf === f && (f.tk = [], f.edit || cfDraw());
+  }
+}
+function cfEditHtml() {
+  const f = M.cf, t = f.edit, it = t.items || [];
+  return '<div class="mh" style="justify-content:space-between"><h2 style="margin:0">Corregir ticket ' + esc(t.n || "") + '</h2><button class="x" data-a="cfx" aria-label="Cerrar">\xD7</button></div><p class="small muted" style="margin-top:-4px">' + esc(f.lst[f.sel] ? f.lst[f.sel].nombre : "") + " \xB7 " + fdc(t.fecha) + ". Cambi\xE1 los kilos o el precio. Para sacar un producto pon\xE9 0 kg.</p>" + it.map((x, i) => '<div class="box" style="padding:10px 12px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(x.nombre) + '</b><span class="small muted">antes ' + qty(x.cant, x.unidad) + " \xD7 " + money(x.precio) + '</span></div><div style="display:flex;gap:8px;margin-top:6px"><label class="f" style="flex:1;margin:0"><span>' + (x.unidad === "u" ? "Unidades" : "Kilos") + '</span><input id="cf-e-c-' + i + '" type="number" inputmode="decimal" step="0.001" min="0" value="' + +x.cant + '"></label><label class="f" style="flex:1;margin:0"><span>Precio</span><input id="cf-e-p-' + i + '" type="number" inputmode="decimal" min="0" value="' + +x.precio + '"></label></div></div>').join("") + '<label class="f"><span>Qu\xE9 se corrige</span><input id="cf-e-mot" placeholder="Ej.: se cargaron mal los kilos" maxlength="200"></label><div class="kv" style="margin:8px 0"><span>Total antes ' + money(t.total) + '</span><b class="num" id="cf-e-tot"></b></div><div style="display:flex;gap:8px"><button class="btn" data-a="cfeditno">Volver</button><button class="btn pri big" data-a="cfeditok" style="flex:1">Guardar correcci\xF3n</button></div>';
+}
+function cfEditTot() {
+  const t = M.cf && M.cf.edit;
+  if (!t) return;
+  let s = 0;
+  (t.items || []).forEach((x, i) => {
+    const c = num(($("#cf-e-c-" + i) || {}).value), p = num(($("#cf-e-p-" + i) || {}).value);
+    c > 0 && p > 0 && (s += Math.round(c * p));
+  }), s += s > 100 ? Math.round(s / 100) * 100 - s : 0;
+  const e = $("#cf-e-tot");
+  e && (e.textContent = "Nuevo total " + money(s));
 }
 function cfJob(o) {
   const j = jb();
@@ -1992,7 +2029,7 @@ const ACT = {
   },
   cfsel: (el) => {
     if (!M.cf) return;
-    M.cf.sel = el.dataset.v || null, M.cf.monto = null, cfDraw();
+    M.cf.sel = el.dataset.v || null, M.cf.monto = null, M.cf.tk = null, M.cf.edit = null, cfDraw(), M.cf.sel && cfCargarTk();
     const i = $(M.cf.sel ? "#cf-m" : "#cf-q");
     i && i.focus();
   },
@@ -2020,6 +2057,45 @@ const ACT = {
       M.busy = !1, f.ok = { nombre: c.nombre, monto: m, medio: f.medio, medioL: (CF_MED.find((x) => x[0] === f.medio) || [0, f.medio])[1], saldo: r && r.saldo != null ? +r.saldo : c.saldo - m, ts }, cfDraw(), mCTs = 0, cargarMovsCaja(!0);
     } catch (e) {
       M.busy = !1, el.disabled = !1, el.textContent = "Registrar cobro", toast(e.message || "No se pudo registrar el cobro.", 5e3);
+    }
+  },
+  cfedit: (el) => {
+    const f = M.cf;
+    if (!f || !f.tk) return;
+    const i = $("#cf-m");
+    i && (f.monto = i.value), f.edit = f.tk[+el.dataset.v], cfDraw();
+  },
+  cfeditno: () => {
+    M.cf && (M.cf.edit = null, cfDraw());
+  },
+  cfeditok: async (el) => {
+    const f = M.cf, t = f && f.edit;
+    if (!t || M.busy) return;
+    const mot = (($("#cf-e-mot") || {}).value || "").trim();
+    if (!mot) {
+      toast("Escrib\xED qu\xE9 se corrige.");
+      return;
+    }
+    const items = (t.items || []).map((x, i) => ({ cant: Math.max(0, num(($("#cf-e-c-" + i) || {}).value)), precio: Math.round(num(($("#cf-e-p-" + i) || {}).value)) }));
+    if (items.some((x) => x.cant > 0 && !(x.precio > 0))) {
+      toast("Revis\xE1 los precios.");
+      return;
+    }
+    M.busy = !0, el.disabled = !0, el.textContent = "Guardando\u2026";
+    try {
+      const r = await api.rpc("corregir_fiado_caja", { p: { fecha: t.fecha, id: t.id, items, motivo: mot } }, { timeout: 15e3 });
+      M.busy = !1;
+      const dif = +r.total - +r.antes;
+      toast("Ticket " + (t.n || "") + " corregido: " + money(r.antes) + " \u2192 " + money(r.total) + ".", 4500);
+      try {
+        const s2 = await api.rpc("saldos_fiado_caja", {}, { timeout: 12e3 });
+        f.lst = s2 || {}, f.lst[f.sel] || (f.lst[f.sel] = { nombre: "(sin deuda)", saldo: 0 });
+      } catch (e) {
+        f.lst[f.sel] && (f.lst[f.sel].saldo += dif);
+      }
+      f.edit = null, f.monto = null, cfDraw(), cfCargarTk();
+    } catch (e) {
+      M.busy = !1, el.disabled = !1, el.textContent = "Guardar correcci\xF3n", toast(e.message || "No se pudo corregir.", 5e3);
     }
   },
   cfprint: () => {
@@ -2228,6 +2304,10 @@ Object.assign(ACT, {
     !p || !confirm("\xBFEliminar " + p.nombre + "? Deja de aparecer en la caja. Las ventas pasadas se mantienen.") || (await prodSave(M.prodId, { activo: !1 }), M = {}, $("#modal").innerHTML = "", toast("Producto eliminado."), renderBody());
   })
 }), document.addEventListener("input", (e) => {
+  if (String(e.target.id).indexOf("cf-e-") === 0) {
+    cfEditTot();
+    return;
+  }
   if (e.target.id === "cf-q" && M.cf) {
     M.cf.q = e.target.value;
     const l = $("#cf-list");
