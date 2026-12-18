@@ -1,5 +1,5 @@
 <!doctype html>
-<!--caja-apk:20261216-1949-->
+<!--caja-apk:20261218-1026-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -203,6 +203,7 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600;padding:8px 0
 @media print{body.pjob>*{display:none!important}body.pjob #printjob{display:block!important;font:13px/1.35 monospace;white-space:pre;color:#000}}
 .cbrows{display:flex;flex-direction:column;gap:10px;margin:12px 0}.cbr{display:grid;grid-template-columns:1fr 110px 120px;gap:8px;align-items:end;padding:10px 0;border-bottom:1px dashed var(--line)}.cbn{display:flex;flex-direction:column;gap:2px;align-self:center}.cbf{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}.cbf input{font-size:20px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);width:100%;box-sizing:border-box;text-align:right;font-family:var(--fd)}.cbtot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;margin:6px 0 14px}.cbtot b{font-size:30px;color:var(--accent)}@media(max-width:480px){.cbr{grid-template-columns:1fr 1fr}.cbn{grid-column:1/-1}}
 .maybar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px}.maybar .chip{border-color:var(--accent);font-weight:700}.maybar.on{background:color-mix(in srgb,var(--accent) 10%,transparent);border:1px solid var(--accent);border-radius:12px;padding:8px 10px}.maybar span{font-size:13px;color:var(--muted)}
+.cflist{display:flex;flex-direction:column;gap:6px;margin-top:10px;max-height:52vh;overflow:auto}.cfrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;border:1px solid var(--line,#ddd);border-radius:10px;background:var(--card,#fff);font:inherit;font-size:16px;text-align:left;color:inherit}.cfrow i.b{font-size:12px}
 </style>
 <style>.cartbar{padding-bottom:calc(10px + env(safe-area-inset-bottom))}main{padding-bottom:calc(100px + env(safe-area-inset-bottom))}.md{padding-bottom:calc(18px + env(safe-area-inset-bottom))}.toast{bottom:calc(92px + env(safe-area-inset-bottom))}</style></head>
 <body>
@@ -1238,6 +1239,47 @@ function resumenTurno(vs) {
     }), v.fiscal.estado === "ok" && (fac += v.total), (v.sync !== "ok" && v.sync !== "local" || v.fiscal.estado === "pendiente") && pend++;
   }), { n: vs.length, tot, fac, pm, pend, desde: vs.length ? vs[0].ts : 0 };
 }
+const CF_MED = [["efectivo", "Efectivo"], ["transferencia", "Transferencia"], ["qr", "QR"], ["mp", "Mercado Pago"], ["debito", "D\xE9bito"]];
+async function abrirCobroFiado() {
+  if (!serverOn() || !sess) {
+    toast("Para cobrar un fiado la caja tiene que estar conectada.");
+    return;
+  }
+  openModal('<h2>Cobrar fiado</h2><p class="small muted">Buscando las cuentas\u2026</p>'), M.cf = { q: "", sel: null, medio: "efectivo", lst: {} };
+  try {
+    const r = await api.rpc("saldos_fiado_caja", {}, { timeout: 12e3 });
+    if (!M.cf) return;
+    M.cf.lst = r || {}, cfDraw();
+  } catch (e) {
+    if (M.cf) {
+      const d = $(".md");
+      d && (d.innerHTML = '<h2>Cobrar fiado</h2><p>No se pudieron traer las cuentas. Revis\xE1 la conexi\xF3n y prob\xE1 de nuevo.</p><button class="btn" data-a="cfx">Cerrar</button>');
+    }
+  }
+}
+function cfLista() {
+  const q = normNom(M.cf.q), L = Object.keys(M.cf.lst).map((id) => [id, M.cf.lst[id]]).filter((x) => !q || normNom(x[1].nombre).indexOf(q) >= 0).sort((a, b) => String(a[1].nombre).localeCompare(b[1].nombre));
+  return L.length ? L.map((x) => '<button class="cfrow" data-a="cfsel" data-v="' + x[0] + '"><span>' + esc(x[1].nombre) + (x[1].negocio ? ' <i class="b">Negocio</i>' : x[1].empleado ? ' <i class="b">Empleado</i>' : "") + '</span><b class="num">' + money(x[1].saldo) + "</b></button>").join("") : '<p class="small muted">' + (Object.keys(M.cf.lst).length ? "Nadie con ese nombre debe plata." : "No hay fiados pendientes.") + "</p>";
+}
+function cfDraw() {
+  const d = $(".md");
+  if (!d || !M.cf) return;
+  const f = M.cf;
+  if (f.ok) {
+    d.innerHTML = '<h2>Cobro registrado</h2><div class="box"><div class="kv"><span>' + esc(f.ok.nombre) + '</span><b class="num">' + money(f.ok.monto) + '</b></div><div class="kv"><span>Forma de pago</span><b>' + esc(f.ok.medioL) + '</b></div><div class="kv"><span>Le queda debiendo</span><b class="num">' + money(Math.max(0, f.ok.saldo)) + "</b></div></div>" + (f.ok.medio === "efectivo" ? '<p class="small muted">Entra al efectivo del caj\xF3n: lo vas a ver en la pesta\xF1a Caja.</p>' : "") + '<div style="display:flex;gap:8px;margin-top:12px"><button class="btn" data-a="cfprint">Imprimir comprobante</button><button class="btn pri" data-a="cfx" style="flex:1">Listo</button></div>';
+    return;
+  }
+  if (!f.sel) {
+    d.innerHTML = '<div class="mh" style="justify-content:space-between"><h2 style="margin:0">Cobrar fiado</h2><button class="x" data-a="cfx" aria-label="Cerrar">\xD7</button></div><input id="cf-q" placeholder="Buscar cliente\u2026" value="' + esc(f.q) + '" autocomplete="off"><div id="cf-list" class="cflist">' + cfLista() + "</div>";
+    return;
+  }
+  const c = f.lst[f.sel];
+  d.innerHTML = '<div class="mh" style="justify-content:space-between"><h2 style="margin:0">Cobrar fiado</h2><button class="x" data-a="cfx" aria-label="Cerrar">\xD7</button></div><div class="box"><div class="kv"><span><b>' + esc(c.nombre) + '</b></span><b class="num">debe ' + money(c.saldo) + '</b></div></div><label class="f"><span>Cu\xE1nto paga</span><input id="cf-m" type="number" inputmode="decimal" min="0" value="' + (f.monto != null ? f.monto : Math.round(c.saldo)) + '"></label><div class="lbl">Forma de pago</div><div class="chips">' + CF_MED.map((x) => '<button class="chip' + (f.medio === x[0] ? " on" : "") + '" data-a="cfmed" data-v="' + x[0] + '">' + x[1] + "</button>").join("") + '</div><div style="display:flex;gap:8px;margin-top:14px"><button class="btn" data-a="cfsel" data-v="">Otro cliente</button><button class="btn pri big" data-a="cfok" style="flex:1">Registrar cobro</button></div>';
+}
+function cfJob(o) {
+  const j = jb();
+  return j.logo(), j.text("Comprobante de pago", { a: "c", b: 1, s: 2 }), j.text(caja.nombre || "Caja " + caja.num, { a: "c" }), j.hr(), j.lr("Fecha", fdc(ymd(new Date(o.ts))) + " " + hhmm(o.ts)), j.lr("Cliente", o.nombre), j.lr("Forma de pago", o.medioL), j.hr(), j.lr("PAG\xD3", money(o.monto), { b: 1, s: 2 }), j.lr("Saldo pendiente", money(Math.max(0, o.saldo))), j.hr(), j.text("No v\xE1lido como factura", { a: "c" }), j.feed(3), { lines: j.L, title: "Comprobante de pago" };
+}
 function cierreHtml() {
   const ult = cierres[cierres.length - 1], dest = efDestino();
   if (dest) return '<div class="box" style="max-width:520px;margin:24px auto"><h2>Cierre</h2><p>Esta caja depende de la <b>Caja ' + esc(dest) + "</b>. El cierre y el conteo del efectivo se hacen desde la Caja " + esc(dest) + ', y ah\xED entran tambi\xE9n las ventas y los gastos de esta caja.</p><p class="small muted">Pod\xE9s ver todas las ventas del d\xEDa en la pesta\xF1a Ventas.</p></div>';
@@ -1246,8 +1288,8 @@ function cierreHtml() {
   const cobE = +(mC && mC.cobrosEf) || 0, pagE = +(mC && mC.pagosEf) || 0, T = combinar(r, g, orig.length ? tOt : null), f = fondoTurno(), nom = (k) => String(k) === String(caja.num) ? esc(caja.nombre || "Caja " + k) : "Caja " + esc(k), porCaja = orig.length ? '<div class="box"><div class="lbl" style="margin-top:0">Por caja</div>' + [String(caja.num)].concat(orig).map((k) => {
     const x = T.porCaja[k];
     return '<div class="kv"><span>' + nom(k) + (x ? " \xB7 " + x.n + " tickets" : "") + '</span><b class="num">' + (x ? money(x.tot) : serverOn() ? "Cargando\u2026" : "Sin conexi\xF3n") + "</b></div>";
-  }).join("") + "</div>" : "";
-  return '<div class="stats"><div><span>Vendido en el turno</span><b class="num">' + money(T.tot) + "</b></div><div><span>Tickets</span><b>" + T.n + '</b></div><div><span>Facturado</span><b class="num">' + money(T.fac) + '</b></div><div><span>Efectivo</span><b class="num">' + money(T.pm.efectivo || 0) + "</b></div></div>" + porCaja + '<div class="box">' + Object.keys(MEDIOS).map((k) => '<div class="kv"><span>' + MEDIOS[k] + '</span><b class="num">' + money(T.pm[k] || 0) + "</b></div>").join("") + '</div><div class="box">' + (f ? '<div class="kv"><span>Efectivo al abrir</span><b class="num">' + money(f) + "</b></div>" : "") + '<div class="kv"><span>Ventas en efectivo' + (orig.length ? " (todas las cajas)" : "") + '</span><b class="num">' + money(T.pm.efectivo || 0) + "</b></div>" + (T.gastos ? '<div class="kv"><span>Gastos del turno</span><b class="num">' + money(T.gastos) + '</b></div><div class="kv"><span>Pagados con efectivo de la caja</span><b class="num">\u2212' + money(T.gastosEf) + "</b></div>" : "") + (cobE ? '<div class="kv"><span>Cobros de fiados en efectivo</span><b class="num">+' + money(cobE) + "</b></div>" : "") + (pagE ? '<div class="kv"><span>Pagos a proveedores con efectivo de la caja</span><b class="num">\u2212' + money(pagE) + "</b></div>" : "") + '<div class="kv"><span><b>Efectivo que deber\xEDa haber</b></span><b class="num">' + money(f + (T.pm.efectivo || 0) - T.gastosEf + cobE - pagE) + "</b></div></div>" + (r.pend ? '<div class="note">Hay ' + r.pend + " ventas sin enviar o con factura pendiente. Pod\xE9s cerrar igual: se env\xEDan solas cuando haya conexi\xF3n.</div>" : "") + '<div class="box"><label class="f"><span>Efectivo contado en el caj\xF3n (opcional)</span><input id="contado" type="number" inputmode="decimal"></label><button class="btn pri big" data-a="cerrar" ' + (T.n ? "" : "disabled") + ">" + (orig.length ? "Cerrar turno de todas las cajas e imprimir" : "Cerrar turno e imprimir") + '</button></div><p class="small muted">A las 00:00 el turno se cierra solo con las ventas del d\xEDa (no hace falta hacerlo a mano). Si el equipo estaba apagado, se cierra al prenderlo.</p>' + (ult ? '<p class="small muted">\xDAltimo cierre' + (ult.auto ? " (autom\xE1tico)" : "") + ": " + fdc(ymd(new Date(ult.hasta))) + " " + hhmm(ult.hasta) + ", " + money(ult.tot) + '. <button class="btn ghost sm" data-a="reimpcierre">Reimprimir</button></p>' : "");
+  }).join("") + "</div>" : "", cobL = mC && mC.cobros || [];
+  return '<div class="box"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div class="lbl" style="margin:0">Cobros de fiados del turno</div><button class="btn sm pri" data-a="cobrofiado">Cobrar fiado</button></div>' + (cobL.length ? cobL.map((m) => '<div class="kv"><span>' + hhmm(m.ts) + " \xB7 " + esc(String(m.desc || "").replace(/^Cobro (fiado )?a /, "")) + ' <span class="small muted">' + esc(m.medio === "qr" ? "QR" : MEDIOS[m.medio] || m.medio) + '</span></span><b class="num">' + money(m.monto) + "</b></div>").join("") : '<p class="small muted" style="margin:6px 0 0">' + (mC ? "Todav\xEDa no se cobr\xF3 ning\xFAn fiado en este turno." : "Cargando\u2026") + "</p>") + "</div>" + '<div class="stats"><div><span>Vendido en el turno</span><b class="num">' + money(T.tot) + "</b></div><div><span>Tickets</span><b>" + T.n + '</b></div><div><span>Facturado</span><b class="num">' + money(T.fac) + '</b></div><div><span>Efectivo</span><b class="num">' + money(T.pm.efectivo || 0) + "</b></div></div>" + porCaja + '<div class="box">' + Object.keys(MEDIOS).map((k) => '<div class="kv"><span>' + MEDIOS[k] + '</span><b class="num">' + money(T.pm[k] || 0) + "</b></div>").join("") + '</div><div class="box">' + (f ? '<div class="kv"><span>Efectivo al abrir</span><b class="num">' + money(f) + "</b></div>" : "") + '<div class="kv"><span>Ventas en efectivo' + (orig.length ? " (todas las cajas)" : "") + '</span><b class="num">' + money(T.pm.efectivo || 0) + "</b></div>" + (T.gastos ? '<div class="kv"><span>Gastos del turno</span><b class="num">' + money(T.gastos) + '</b></div><div class="kv"><span>Pagados con efectivo de la caja</span><b class="num">\u2212' + money(T.gastosEf) + "</b></div>" : "") + (cobE ? '<div class="kv"><span>Cobros de fiados en efectivo</span><b class="num">+' + money(cobE) + "</b></div>" : "") + (pagE ? '<div class="kv"><span>Pagos a proveedores con efectivo de la caja</span><b class="num">\u2212' + money(pagE) + "</b></div>" : "") + '<div class="kv"><span><b>Efectivo que deber\xEDa haber</b></span><b class="num">' + money(f + (T.pm.efectivo || 0) - T.gastosEf + cobE - pagE) + "</b></div></div>" + (r.pend ? '<div class="note">Hay ' + r.pend + " ventas sin enviar o con factura pendiente. Pod\xE9s cerrar igual: se env\xEDan solas cuando haya conexi\xF3n.</div>" : "") + '<div class="box"><label class="f"><span>Efectivo contado en el caj\xF3n (opcional)</span><input id="contado" type="number" inputmode="decimal"></label><button class="btn pri big" data-a="cerrar" ' + (T.n ? "" : "disabled") + ">" + (orig.length ? "Cerrar turno de todas las cajas e imprimir" : "Cerrar turno e imprimir") + '</button></div><p class="small muted">A las 00:00 el turno se cierra solo con las ventas del d\xEDa (no hace falta hacerlo a mano). Si el equipo estaba apagado, se cierra al prenderlo.</p>' + (ult ? '<p class="small muted">\xDAltimo cierre' + (ult.auto ? " (autom\xE1tico)" : "") + ": " + fdc(ymd(new Date(ult.hasta))) + " " + hhmm(ult.hasta) + ", " + money(ult.tot) + '. <button class="btn ghost sm" data-a="reimpcierre">Reimprimir</button></p>' : "");
 }
 async function cerrarTurno() {
   if (efDestino()) return;
@@ -1911,6 +1953,45 @@ const ACT = {
   cerrar: () => {
     confirm("\xBFCerrar el turno? Se imprime el resumen y el contador del turno vuelve a cero.") && cerrarTurno();
   },
+  cobrofiado: () => abrirCobroFiado(),
+  cfx: () => {
+    M.busy = !1, closeModal();
+  },
+  cfsel: (el) => {
+    if (!M.cf) return;
+    M.cf.sel = el.dataset.v || null, M.cf.monto = null, cfDraw();
+    const i = $(M.cf.sel ? "#cf-m" : "#cf-q");
+    i && i.focus();
+  },
+  cfmed: (el) => {
+    if (!M.cf) return;
+    const i = $("#cf-m");
+    i && (M.cf.monto = i.value), M.cf.medio = el.dataset.v, cfDraw();
+  },
+  cfok: async (el) => {
+    const f = M.cf;
+    if (!f || !f.sel || M.busy) return;
+    const c = f.lst[f.sel], m = Math.round(num(($("#cf-m") || {}).value));
+    if (!(m > 0)) {
+      toast("Carg\xE1 cu\xE1nto paga.");
+      return;
+    }
+    if (m > c.saldo + 1) {
+      toast("Es m\xE1s de lo que debe (" + money(c.saldo) + ").");
+      return;
+    }
+    M.busy = !0, el.disabled = !0, el.textContent = "Registrando\u2026";
+    const ts = Date.now(), id = "cf" + caja.num + "-" + uid();
+    try {
+      const r = await api.rpc("registrar_cobro_caja", { p: { id, cliente: f.sel, monto: m, medio: f.medio, caja: String(caja.num), ts } }, { timeout: 15e3 });
+      M.busy = !1, f.ok = { nombre: c.nombre, monto: m, medio: f.medio, medioL: (CF_MED.find((x) => x[0] === f.medio) || [0, f.medio])[1], saldo: r && r.saldo != null ? +r.saldo : c.saldo - m, ts }, cfDraw(), mCTs = 0, cargarMovsCaja(!0);
+    } catch (e) {
+      M.busy = !1, el.disabled = !1, el.textContent = "Registrar cobro", toast(e.message || "No se pudo registrar el cobro.", 5e3);
+    }
+  },
+  cfprint: () => {
+    M.cf && M.cf.ok && posPrint(cfJob(M.cf.ok));
+  },
   reimpcierre: () => {
     const c = cierres[cierres.length - 1];
     c && posPrint(cierreJob(c));
@@ -2114,6 +2195,13 @@ Object.assign(ACT, {
     !p || !confirm("\xBFEliminar " + p.nombre + "? Deja de aparecer en la caja. Las ventas pasadas se mantienen.") || (await prodSave(M.prodId, { activo: !1 }), M = {}, $("#modal").innerHTML = "", toast("Producto eliminado."), renderBody());
   })
 }), document.addEventListener("input", (e) => {
+  if (e.target.id === "cf-q" && M.cf) {
+    M.cf.q = e.target.value;
+    const l = $("#cf-list");
+    l && (l.innerHTML = cfLista());
+    return;
+  }
+}), addEventListener("input", (e) => {
   if (e.target.id === "pq") {
     ui.pq = e.target.value;
     const pos = e.target.selectionStart;
