@@ -1,5 +1,5 @@
 <!doctype html>
-<!--caja-apk:20261218-1322-->
+<!--caja-apk:20261218-1325-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -1312,7 +1312,7 @@ async function cfCargarTk() {
 }
 function cfEditHtml() {
   const f = M.cf, t = f.edit, it = t.items || [];
-  return '<div class="mh" style="justify-content:space-between"><h2 style="margin:0">Corregir ticket ' + esc(t.n || "") + '</h2><button class="x" data-a="cfx" aria-label="Cerrar">\xD7</button></div><p class="small muted" style="margin-top:-4px">' + esc(f.lst[f.sel] ? f.lst[f.sel].nombre : "") + " \xB7 " + fdc(t.fecha) + ". Cambi\xE1 los kilos o el precio. Para sacar un producto pon\xE9 0 kg.</p>" + it.map((x, i) => '<div class="box" style="padding:10px 12px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(x.nombre) + '</b><span class="small muted">antes ' + qty(x.cant, x.unidad) + " \xD7 " + money(x.precio) + '</span></div><div style="display:flex;gap:8px;margin-top:6px"><label class="f" style="flex:1;margin:0"><span>' + (x.unidad === "u" ? "Unidades" : "Kilos") + '</span><input id="cf-e-c-' + i + '" type="number" inputmode="decimal" step="0.001" min="0" value="' + +x.cant + '"></label><label class="f" style="flex:1;margin:0"><span>Precio</span><input id="cf-e-p-' + i + '" type="number" inputmode="decimal" min="0" value="' + +x.precio + '"></label></div></div>').join("") + '<label class="f"><span>Qu\xE9 se corrige</span><input id="cf-e-mot" placeholder="Ej.: se cargaron mal los kilos" maxlength="200"></label><div class="kv" style="margin:8px 0"><span>Total antes ' + money(t.total) + '</span><b class="num" id="cf-e-tot"></b></div><div style="display:flex;gap:8px"><button class="btn" data-a="cfeditno">Volver</button><button class="btn pri big" data-a="cfeditok" style="flex:1">Guardar correcci\xF3n</button></div>';
+  return '<div class="mh" style="justify-content:space-between"><h2 style="margin:0">Corregir ticket ' + esc(t.n || "") + '</h2><button class="x" data-a="cfx" aria-label="Cerrar">\xD7</button></div><p class="small muted" style="margin-top:-4px">' + esc(f.lst[f.sel] ? f.lst[f.sel].nombre : "") + " \xB7 " + fdc(t.fecha) + ". Cambi\xE1 los kilos o el precio, o toc\xE1 Quitar para sacar un producto que se carg\xF3 de m\xE1s.</p>" + it.map((x, i) => '<div class="box" id="cf-e-row-' + i + '" style="padding:10px 12px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span><b>' + esc(x.nombre) + '</b><br><span class="small muted">antes ' + qty(x.cant, x.unidad) + " \xD7 " + money(x.precio) + '</span></span><button class="btn sm" data-a="cfequit" data-v="' + i + '" id="cf-e-q-' + i + '" style="color:var(--bad);border-color:var(--bad)">Quitar</button></div><div style="display:flex;gap:8px;margin-top:6px"><label class="f" style="flex:1;margin:0"><span>' + (x.unidad === "u" ? "Unidades" : "Kilos") + '</span><input id="cf-e-c-' + i + '" type="number" inputmode="decimal" step="0.001" min="0" value="' + +x.cant + '"></label><label class="f" style="flex:1;margin:0"><span>Precio</span><input id="cf-e-p-' + i + '" type="number" inputmode="decimal" min="0" value="' + +x.precio + '"></label></div></div>').join("") + '<label class="f"><span>Qu\xE9 se corrige</span><input id="cf-e-mot" placeholder="Ej.: se cargaron mal los kilos" maxlength="200"></label><div class="kv" style="margin:8px 0"><span>Total antes ' + money(t.total) + '</span><b class="num" id="cf-e-tot"></b></div><div style="display:flex;gap:8px"><button class="btn" data-a="cfeditno">Volver</button><button class="btn pri big" data-a="cfeditok" style="flex:1">Guardar correcci\xF3n</button></div>';
 }
 function cfEditTot() {
   const t = M.cf && M.cf.edit;
@@ -2065,6 +2065,18 @@ const ACT = {
     const i = $("#cf-m");
     i && (f.monto = i.value), f.edit = f.tk[+el.dataset.v], cfDraw();
   },
+  cfequit: (el) => {
+    const i = el.dataset.v, c = $("#cf-e-c-" + i), row = $("#cf-e-row-" + i);
+    if (c) {
+      if (num(c.value) > 0)
+        c.dataset.ant = c.value, c.value = "0", el.textContent = "Volver a poner", el.style.color = "", el.style.borderColor = "", row && (row.style.opacity = ".45");
+      else {
+        const t = M.cf && M.cf.edit, x = t && t.items[+i];
+        c.value = c.dataset.ant || (x ? x.cant : ""), el.textContent = "Quitar", el.style.color = "var(--bad)", el.style.borderColor = "var(--bad)", row && (row.style.opacity = "");
+      }
+      cfEditTot();
+    }
+  },
   cfeditno: () => {
     M.cf && (M.cf.edit = null, cfDraw());
   },
@@ -2305,6 +2317,11 @@ Object.assign(ACT, {
   })
 }), document.addEventListener("input", (e) => {
   if (String(e.target.id).indexOf("cf-e-") === 0) {
+    const m = /^cf-e-c-(\d+)$/.exec(e.target.id);
+    if (m) {
+      const b = $("#cf-e-q-" + m[1]), row = $("#cf-e-row-" + m[1]), z = !(num(e.target.value) > 0);
+      b && (b.textContent = z ? "Volver a poner" : "Quitar", b.style.color = z ? "" : "var(--bad)", b.style.borderColor = z ? "" : "var(--bad)"), row && (row.style.opacity = z ? ".45" : "");
+    }
     cfEditTot();
     return;
   }
