@@ -1,5 +1,5 @@
 <!doctype html>
-<!--caja-apk:20261219-1657-->
+<!--caja-apk:20261219-1658-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -1312,10 +1312,14 @@ function cfPendientes(r) {
 }
 function cfResumenJob(r) {
   const c = cfg(), j = jb(), P = cfPendientes(r), now = Date.now();
-  return j.logo(), j.text("ESTADO DE CUENTA", { a: "c", b: 1, s: 2 }), c.nombre && j.text(c.nombre, { a: "c" }), c.direccion && j.text(c.direccion, { a: "c" }), j.hr(), j.lr("Cliente", r.nombre || "", { b: 1 }), j.lr("Fecha", fdc(ymd(new Date(now))) + " " + hhmm(now)), j.hr(), P.pend.length && (j.text("COMPRAS SIN PAGAR", { b: 1 }), P.pend.forEach((v) => {
+  j.logo(), j.text("ESTADO DE CUENTA", { a: "c", b: 1, s: 2 }), c.nombre && j.text(c.nombre, { a: "c" }), c.direccion && j.text(c.direccion, { a: "c" }), j.hr(), j.lr("Cliente", r.nombre || "", { b: 1 }), j.lr("Fecha", fdc(ymd(new Date(now))) + " " + hhmm(now)), j.hr();
+  const tc = P.pend.reduce((a, v) => a + v.monto, 0), pg = P.pend.reduce((a, v) => a + (v.monto - v.pend), 0);
+  return P.pend.forEach((v, k) => {
     const t = (r.tickets || {})[v.id] || {};
-    j.lr((t.n ? "Ticket " + t.n + " \xB7 " : "") + fdc(v.fecha), money(v.monto), { b: 1 }), (t.items || []).forEach((i) => j.text("  " + i.nombre + " " + qty(i.cant, i.unidad) + " x " + money(i.precio))), v.pend < v.monto - 0.5 && j.lr("  Pag\xF3 una parte, debe", money(Math.round(v.pend)));
-  }), j.hr()), P.pagos.length && (j.text("\xDALTIMOS PAGOS", { b: 1 }), P.pagos.forEach((x) => j.lr(fdc(x.fecha) + " " + (x.medio === "qr" ? "QR" : MEDIOS[x.medio] || x.medio || ""), "-" + money(-x.monto))), j.hr()), j.text("TOTAL QUE DEBE", { a: "c", b: 1 }), j.text(money(Math.max(0, Math.round(P.saldo))), { a: "c", b: 1, s: 2 }), P.saldo < -0.5 && j.lr("Saldo a favor", money(Math.round(-P.saldo))), j.hr(), j.text("No v\xE1lido como factura", { a: "c" }), j.text("\xA1Gracias!", { a: "c" }), j.feed(3), { lines: j.L, title: "Resumen de cuenta" };
+    j.text("COMPRA " + (k + 1) + " \xB7 " + fdc(v.fecha) + (t.n ? " \xB7 Ticket " + t.n : ""), { b: 1 }), (t.items || []).forEach((i) => {
+      j.text(i.nombre), j.lr("  " + qty(i.cant, i.unidad) + " x " + money(i.precio), money(i.sub != null ? i.sub : Math.round(i.cant * i.precio)));
+    }), j.lr("Total compra " + (k + 1), money(v.monto), { b: 1 }), v.pend < v.monto - 0.5 && (j.lr("Ya pag\xF3", money(Math.round(v.monto - v.pend))), j.lr("Falta pagar", money(Math.round(v.pend)), { b: 1 })), j.hr();
+  }), P.pend.length && (j.lr("Total compras", money(tc)), pg > 0.5 && j.lr("Pagos a cuenta", "-" + money(Math.round(pg))), j.hr()), P.pagos.length && (j.text("\xDALTIMOS PAGOS", { b: 1 }), P.pagos.forEach((x) => j.lr(fdc(x.fecha) + " " + (x.medio === "qr" ? "QR" : MEDIOS[x.medio] || x.medio || ""), "-" + money(-x.monto))), j.hr()), j.text("TOTAL QUE DEBE", { a: "c", b: 1 }), j.text(money(Math.max(0, Math.round(P.saldo))), { a: "c", b: 1, s: 2 }), P.saldo < -0.5 && j.lr("Saldo a favor", money(Math.round(-P.saldo))), j.hr(), j.text("No v\xE1lido como factura", { a: "c" }), j.text("\xA1Gracias!", { a: "c" }), j.feed(3), { lines: j.L, title: "Resumen de cuenta" };
 }
 function cfTkHtml() {
   const f = M.cf;

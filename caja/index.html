@@ -833,8 +833,11 @@ function cfPendientes(r){const mv=(r.movs||[]).slice().sort((a,b)=>a.ts-b.ts),vs
   return {pend:vs.filter(v=>v.pend>0.5),pagos:cob.filter(x=>x.tipo==='cobro').slice(-5).reverse(),saldo:mv.reduce((a,x)=>a+(+x.monto||0),0)}}
 function cfResumenJob(r){const c=cfg(),j=jb(),P=cfPendientes(r),now=Date.now();j.logo();j.text('ESTADO DE CUENTA',{a:'c',b:1,s:2});if(c.nombre)j.text(c.nombre,{a:'c'});if(c.direccion)j.text(c.direccion,{a:'c'});j.hr();
   j.lr('Cliente',r.nombre||'',{b:1});j.lr('Fecha',fdc(ymd(new Date(now)))+' '+hhmm(now));j.hr();
-  if(P.pend.length){j.text('COMPRAS SIN PAGAR',{b:1});P.pend.forEach(v=>{const t=(r.tickets||{})[v.id]||{};j.lr((t.n?'Ticket '+t.n+' · ':'')+fdc(v.fecha),money(v.monto),{b:1});
-    (t.items||[]).forEach(i=>j.text('  '+i.nombre+' '+qty(i.cant,i.unidad)+' x '+money(i.precio)));if(v.pend<v.monto-0.5)j.lr('  Pagó una parte, debe',money(Math.round(v.pend)))});j.hr()}
+  const tc=P.pend.reduce((a,v)=>a+v.monto,0),pg=P.pend.reduce((a,v)=>a+(v.monto-v.pend),0);
+  P.pend.forEach((v,k)=>{const t=(r.tickets||{})[v.id]||{};j.text('COMPRA '+(k+1)+' · '+fdc(v.fecha)+(t.n?' · Ticket '+t.n:''),{b:1});
+    (t.items||[]).forEach(i=>{j.text(i.nombre);j.lr('  '+qty(i.cant,i.unidad)+' x '+money(i.precio),money(i.sub!=null?i.sub:Math.round(i.cant*i.precio)))});
+    j.lr('Total compra '+(k+1),money(v.monto),{b:1});if(v.pend<v.monto-0.5){j.lr('Ya pagó',money(Math.round(v.monto-v.pend)));j.lr('Falta pagar',money(Math.round(v.pend)),{b:1})}j.hr()});
+  if(P.pend.length){j.lr('Total compras',money(tc));if(pg>0.5)j.lr('Pagos a cuenta','-'+money(Math.round(pg)));j.hr()}
   if(P.pagos.length){j.text('ÚLTIMOS PAGOS',{b:1});P.pagos.forEach(x=>j.lr(fdc(x.fecha)+' '+(x.medio==='qr'?'QR':MEDIOS[x.medio]||x.medio||''),'-'+money(-x.monto)));j.hr()}
   j.text('TOTAL QUE DEBE',{a:'c',b:1});j.text(money(Math.max(0,Math.round(P.saldo))),{a:'c',b:1,s:2});if(P.saldo<-0.5)j.lr('Saldo a favor',money(Math.round(-P.saldo)));j.hr();
   j.text('No válido como factura',{a:'c'});j.text('¡Gracias!',{a:'c'});j.feed(3);return {lines:j.L,title:'Resumen de cuenta'}}
