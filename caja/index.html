@@ -843,7 +843,7 @@ function cfResHtml(r){const D=cfResDatos(r);
    '<div class="lbl">Compras</div><div class="box" style="padding:4px 12px">'+(D.cps.length?D.cps.map(x=>{const t=D.tk[x.id]||{};return '<div class="kv" style="align-items:flex-start"><span>'+fdc(x.fecha)+(t.n?' · Ticket '+esc(t.n):'')+'<br><span class="small muted">'+(t.items||[]).map(i=>esc(i.nombre)+' '+qty(i.cant,i.unidad)).join(' · ')+'</span></span><b class="num" style="white-space:nowrap;margin-left:8px">'+money(+x.monto)+'</b></div>'}).join(''):'<p class="small muted">No hay compras pendientes.</p>')+
    '<div class="kv"><span><b>Total compras</b></span><b class="num">'+money(D.tc)+'</b></div></div>'+
    (D.pgs.length?'<div class="lbl">Pagos</div><div class="box" style="padding:4px 12px">'+D.pgs.map(x=>'<div class="kv"><span>'+fdc(x.fecha)+' · '+esc(cfPagoL(x))+'</span><b class="num">'+money(-x.monto)+'</b></div>').join('')+'<div class="kv"><span><b>Total pagos</b></span><b class="num">'+money(D.tp)+'</b></div></div>':'')+
-   '<div class="box" style="display:flex;justify-content:space-between;align-items:center;margin-top:10px"><b style="font-size:18px">TOTAL QUE DEBE</b><b class="num" style="font-size:24px;color:var(--bad)">'+money(Math.max(0,D.deb))+'</b></div>'+(D.deb<0?'<p class="small muted">Tiene saldo a favor de '+money(-D.deb)+'.</p>':'')+
+   '<div class="box" style="display:flex;justify-content:space-between;align-items:center;margin-top:10px"><b style="font-size:18px">TOTAL</b><b class="num" style="font-size:24px;color:var(--bad)">'+money(Math.max(0,D.deb))+'</b></div>'+(D.deb<0?'<p class="small muted">Tiene saldo a favor de '+money(-D.deb)+'.</p>':'')+
    '<div style="display:flex;gap:8px;margin-top:12px"><button class="btn" data-a="cfresprint" style="flex:1">Imprimir</button><button class="btn pri big" data-a="cfrespagar" style="flex:2">Registrar pago</button></div>'}
 function cfResumenJob(r){const c=cfg(),j=jb(),now=Date.now(),D=cfResDatos(r),tk=D.tk;
   const {cps,pgs,tc,tp}=D;
@@ -854,7 +854,7 @@ function cfResumenJob(r){const c=cfg(),j=jb(),now=Date.now(),D=cfResDatos(r),tk=
   cps.forEach(x=>{const t=tk[x.id]||{};j.lr(fdc(x.fecha)+(t.n?' · Ticket '+t.n:''),money(+x.monto),{b:1});(t.items||[]).forEach(i=>j.text(i.nombre+' '+qty(i.cant,i.unidad)))});
   j.lr('Total compras',money(tc),{b:1});j.hr();
   if(pgs.length){j.text('PAGOS',{a:'c',b:1});pgs.forEach(x=>j.lr(fdc(x.fecha)+' '+cfPagoL(x),money(-x.monto)));j.lr('Total pagos',money(tp),{b:1});j.hr()}
-  const deb=Math.round(tc-tp);j.text('TOTAL QUE DEBE',{a:'c',b:1});j.text(money(Math.max(0,deb)),{a:'c',b:1,s:2});if(deb<0)j.lr('Saldo a favor',money(-deb));j.hr();
+  const deb=Math.round(tc-tp);j.text('TOTAL',{a:'c',b:1});j.text(money(Math.max(0,deb)),{a:'c',b:1,s:2});if(deb<0)j.lr('Saldo a favor',money(-deb));j.hr();
   j.text('No válido como factura',{a:'c'});j.text('¡Gracias!',{a:'c'});j.feed(3);return {lines:j.L,title:'Estado de cuenta'}}
 function cfTkHtml(){const f=M.cf;if(!f||!f.sel)return '';const L=f.tk;
   return '<div class="lbl" style="margin-top:16px">Tickets al fiado</div>'+(L==null?'<p class="small muted">Buscando tickets…</p>':!L.length?'<p class="small muted">No hay tickets al fiado de los últimos meses.</p>':
