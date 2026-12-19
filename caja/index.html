@@ -819,31 +819,41 @@ function cfLista(){const q=normNom(M.cf.q),L=Object.keys(M.cf.lst).map(id=>[id,M
   if(!L.length)return '<p class="small muted">'+(Object.keys(M.cf.lst).length?'Nadie con ese nombre debe plata.':'No hay fiados pendientes.')+'</p>';
   return L.map(x=>'<button class="cfrow" data-a="cfsel" data-v="'+x[0]+'"><span>'+esc(x[1].nombre)+(x[1].negocio?' <i class="b">Negocio</i>':x[1].empleado?' <i class="b">Empleado</i>':'')+'</span><b class="num">'+money(x[1].saldo)+'</b></button>').join('')}
 function cfDraw(){const d=$('.md');if(!d||!M.cf)return;const f=M.cf;
+  if(f.res&&!f.ok){d.innerHTML=cfResHtml(f.res);return}
   if(f.edit&&!f.ok){d.innerHTML=cfEditHtml();cfEditTot();return}
   if(f.ok){d.innerHTML='<h2>Cobro registrado</h2><div class="box"><div class="kv"><span>'+esc(f.ok.nombre)+'</span><b class="num">'+money(f.ok.monto)+'</b></div><div class="kv"><span>Forma de pago</span><b>'+esc(f.ok.medioL)+'</b></div><div class="kv"><span>Le queda debiendo</span><b class="num">'+money(Math.max(0,f.ok.saldo))+'</b></div></div>'+(f.ok.medio==='efectivo'?'<p class="small muted">Entra al efectivo del cajón: se suma en la pestaña Cierre.</p>':'')+'<div style="display:flex;gap:8px;margin-top:12px"><button class="btn" data-a="cfprint">Imprimir comprobante</button><button class="btn pri" data-a="cfx" style="flex:1">Listo</button></div>';return}
   if(!f.sel){d.innerHTML='<div class="mh" style="justify-content:space-between"><h2 style="margin:0">Cobrar fiado</h2><button class="x" data-a="cfx" aria-label="Cerrar">×</button></div><input id="cf-q" placeholder="Buscar cliente…" value="'+esc(f.q)+'" autocomplete="off"><div id="cf-list" class="cflist">'+cfLista()+'</div>';return}
   const c=f.lst[f.sel];d.innerHTML='<div class="mh" style="justify-content:space-between"><h2 style="margin:0">Cobrar fiado</h2><button class="x" data-a="cfx" aria-label="Cerrar">×</button></div><div class="box"><div class="kv"><span><b>'+esc(c.nombre)+'</b></span><b class="num">debe '+money(c.saldo)+'</b></div></div>'+
     '<label class="f"><span>Cuánto paga</span><input id="cf-m" type="number" inputmode="decimal" min="0" value="'+(f.monto!=null?f.monto:Math.round(c.saldo))+'"></label>'+
-    '<div class="lbl">Forma de pago</div><div class="chips">'+CF_MED.map(x=>'<button class="chip'+(f.medio===x[0]?' on':'')+'" data-a="cfmed" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>'+
+    '<div class="lbl">Forma de pago</div><div class="chips" style="flex-wrap:wrap;overflow:visible">'+CF_MED.map(x=>'<button class="chip'+(f.medio===x[0]?' on':'')+'" data-a="cfmed" data-v="'+x[0]+'">'+x[1]+'</button>').join('')+'</div>'+
     '<div style="display:flex;gap:8px;margin-top:14px"><button class="btn" data-a="cfsel" data-v="">Otro cliente</button><button class="btn pri big" data-a="cfok" style="flex:1">Registrar cobro</button></div>'+
-    '<button class="btn" data-a="cfresumen" style="width:100%;margin-top:8px">Imprimir resumen de cuenta</button>'+cfTkHtml()}
+    '<button class="btn" data-a="cfresumen" style="width:100%;margin-top:8px">Ver resumen de cuenta</button>'+cfTkHtml()}
 /* Resumen de cuenta del fiado: tickets sin pagar (los pagos se aplican a los más viejos), últimos pagos y saldo */
 function cfPendientes(r){const mv=(r.movs||[]).slice().sort((a,b)=>a.ts-b.ts),vs=mv.filter(x=>+x.monto>0).map(x=>({id:x.id,ts:x.ts,fecha:x.fecha,desc:x.desc,monto:+x.monto,pend:+x.monto})),by={};vs.forEach(v=>by[v.id]=v);
   const cob=mv.filter(x=>+x.monto<0);cob.forEach(x=>{let q=-x.monto;if(x.ref&&by[x.ref]){const a=Math.min(by[x.ref].pend,q);by[x.ref].pend-=a;q-=a}for(const v of vs){if(q<=0)break;if(v.pend<=0)continue;const a=Math.min(v.pend,q);v.pend-=a;q-=a}});
   return {pend:vs.filter(v=>v.pend>0.5),pagos:cob.filter(x=>x.tipo==='cobro').slice(-5).reverse(),saldo:mv.reduce((a,x)=>a+(+x.monto||0),0)}}
-function cfResumenJob(r){const c=cfg(),j=jb(),now=Date.now(),tk=r.tickets||{};
-  /* desde la última vez que la cuenta quedó en cero: compras por un lado, pagos por el otro */
-  let mv=(r.movs||[]).slice().sort((a,b)=>a.ts-b.ts);const anul={};mv.forEach(x=>{if(x.tipo==='anulacion'&&/^an/.test(x.id))anul[x.id.slice(2)]=1});
+function cfResDatos(r){const tk=r.tickets||{};let mv=(r.movs||[]).slice().sort((a,b)=>a.ts-b.ts);const anul={};mv.forEach(x=>{if(x.tipo==='anulacion'&&/^an/.test(x.id))anul[x.id.slice(2)]=1});
   mv=mv.filter(x=>!(x.tipo==='anulacion'&&anul[x.id.slice(2)])&&!(+x.monto>0&&(anul[x.id]||(tk[x.id]&&tk[x.id].anulado))));
   let b=0,ini=0;mv.forEach((x,k)=>{b+=+x.monto||0;if(b<=0.5)ini=k+1});mv=mv.slice(ini);
-  const cps=mv.filter(x=>+x.monto>0),pgs=mv.filter(x=>+x.monto<0),tc=cps.reduce((a,x)=>a+(+x.monto),0),tp=pgs.reduce((a,x)=>a-(+x.monto),0);
+  const cps=mv.filter(x=>+x.monto>0),pgs=mv.filter(x=>+x.monto<0),tc=cps.reduce((a,x)=>a+(+x.monto),0),tp=pgs.reduce((a,x)=>a-(+x.monto),0);return {tk,cps,pgs,tc,tp,deb:Math.round(tc-tp)}}
+const cfPagoL=x=>x.tipo==='cobro'?(x.medio==='qr'?'QR':MEDIOS[x.medio]||x.medio||'Pago'):'Ajuste';
+function cfResHtml(r){const D=cfResDatos(r);
+  return '<div class="mh" style="justify-content:space-between"><h2 style="margin:0">Estado de cuenta</h2><button class="x" data-a="cfx" aria-label="Cerrar">×</button></div>'+
+   '<p class="small muted" style="margin-top:-4px"><b>'+esc(r.nombre||'')+'</b> · al '+fdc(ymd())+' '+hhmm(Date.now())+'</p>'+
+   '<div class="lbl">Compras</div><div class="box" style="padding:4px 12px">'+(D.cps.length?D.cps.map(x=>{const t=D.tk[x.id]||{};return '<div class="kv" style="align-items:flex-start"><span>'+fdc(x.fecha)+(t.n?' · Ticket '+esc(t.n):'')+'<br><span class="small muted">'+(t.items||[]).map(i=>esc(i.nombre)+' '+qty(i.cant,i.unidad)).join(' · ')+'</span></span><b class="num" style="white-space:nowrap;margin-left:8px">'+money(+x.monto)+'</b></div>'}).join(''):'<p class="small muted">No hay compras pendientes.</p>')+
+   '<div class="kv"><span><b>Total compras</b></span><b class="num">'+money(D.tc)+'</b></div></div>'+
+   (D.pgs.length?'<div class="lbl">Pagos</div><div class="box" style="padding:4px 12px">'+D.pgs.map(x=>'<div class="kv"><span>'+fdc(x.fecha)+' · '+esc(cfPagoL(x))+'</span><b class="num">'+money(-x.monto)+'</b></div>').join('')+'<div class="kv"><span><b>Total pagos</b></span><b class="num">'+money(D.tp)+'</b></div></div>':'')+
+   '<div class="box" style="display:flex;justify-content:space-between;align-items:center;margin-top:10px"><b style="font-size:18px">TOTAL QUE DEBE</b><b class="num" style="font-size:24px;color:var(--bad)">'+money(Math.max(0,D.deb))+'</b></div>'+(D.deb<0?'<p class="small muted">Tiene saldo a favor de '+money(-D.deb)+'.</p>':'')+
+   '<div style="display:flex;gap:8px;margin-top:12px"><button class="btn" data-a="cfresprint" style="flex:1">Imprimir</button><button class="btn pri big" data-a="cfrespagar" style="flex:2">Registrar pago</button></div>'}
+function cfResumenJob(r){const c=cfg(),j=jb(),now=Date.now(),D=cfResDatos(r),tk=D.tk;
+  const {cps,pgs,tc,tp}=D;
   j.logo();j.text('ESTADO DE CUENTA',{a:'c',b:1,s:2});if(c.nombre)j.text(c.nombre,{a:'c'});j.hr();
   j.lr('Cliente',r.nombre||'',{b:1});j.lr('Fecha',fdc(ymd(new Date(now)))+' '+hhmm(now));j.hr();
   j.text('COMPRAS',{a:'c',b:1});
   if(!cps.length)j.text('No hay compras pendientes.');
   cps.forEach(x=>{const t=tk[x.id]||{};j.lr(fdc(x.fecha)+(t.n?' · Ticket '+t.n:''),money(+x.monto),{b:1});(t.items||[]).forEach(i=>j.text(i.nombre+' '+qty(i.cant,i.unidad)))});
   j.lr('Total compras',money(tc),{b:1});j.hr();
-  if(pgs.length){j.text('PAGOS',{a:'c',b:1});pgs.forEach(x=>j.lr(fdc(x.fecha)+' '+(x.tipo==='cobro'?(x.medio==='qr'?'QR':MEDIOS[x.medio]||x.medio||'Pago'):'Ajuste'),money(-x.monto)));j.lr('Total pagos',money(tp),{b:1});j.hr()}
+  if(pgs.length){j.text('PAGOS',{a:'c',b:1});pgs.forEach(x=>j.lr(fdc(x.fecha)+' '+cfPagoL(x),money(-x.monto)));j.lr('Total pagos',money(tp),{b:1});j.hr()}
   const deb=Math.round(tc-tp);j.text('TOTAL QUE DEBE',{a:'c',b:1});j.text(money(Math.max(0,deb)),{a:'c',b:1,s:2});if(deb<0)j.lr('Saldo a favor',money(-deb));j.hr();
   j.text('No válido como factura',{a:'c'});j.text('¡Gracias!',{a:'c'});j.feed(3);return {lines:j.L,title:'Estado de cuenta'}}
 function cfTkHtml(){const f=M.cf;if(!f||!f.sel)return '';const L=f.tk;
@@ -1152,7 +1162,7 @@ const ACT={
   cerrar:()=>{if(confirm('¿Cerrar el turno? Se imprime el resumen y el contador del turno vuelve a cero.'))cerrarTurno()},
   cobrofiado:()=>abrirCobroFiado(),
   cfx:()=>{M.busy=false;closeModal()},
-  cfsel:el=>{if(!M.cf)return;M.cf.sel=el.dataset.v||null;M.cf.monto=null;M.cf.tk=null;M.cf.edit=null;cfDraw();if(M.cf.sel)cfCargarTk();const i=$(M.cf.sel?'#cf-m':'#cf-q');if(i)i.focus()},
+  cfsel:el=>{if(!M.cf)return;M.cf.sel=el.dataset.v||null;M.cf.monto=null;M.cf.tk=null;M.cf.edit=null;M.cf.res=null;cfDraw();if(M.cf.sel)cfCargarTk();const i=$(M.cf.sel?'#cf-m':'#cf-q');if(i)i.focus()},
   cfmed:el=>{if(!M.cf)return;const i=$('#cf-m');if(i)M.cf.monto=i.value;M.cf.medio=el.dataset.v;cfDraw()},
   cfok:async el=>{const f=M.cf;if(!f||!f.sel||M.busy)return;const c=f.lst[f.sel],m=Math.round(num(($('#cf-m')||{}).value));
     if(!(m>0)){toast('Cargá cuánto paga.');return}if(m>c.saldo+1){toast('Es más de lo que debe ('+money(c.saldo)+').');return}
@@ -1176,8 +1186,11 @@ const ACT={
       f.edit=null;f.monto=null;cfDraw();cfCargarTk()}
     catch(e){M.busy=false;el.disabled=false;el.textContent='Guardar corrección';toast(e.message||'No se pudo corregir.',5000)}},
   cfresumen:async el=>{const f=M.cf;if(!f||!f.sel||M.busy)return;M.busy=true;const tx=el.textContent;el.disabled=true;el.textContent='Armando el resumen…';
-    try{const r=await api.rpc('cuenta_cliente_caja',{p_cliente:f.sel},{timeout:15000});posPrint(cfResumenJob(r))}catch(e){toast(e.message||'No se pudo armar el resumen.',5000)}
+    try{const r=await api.rpc('cuenta_cliente_caja',{p_cliente:f.sel},{timeout:15000});M.busy=false;f.res=r;cfDraw();return}catch(e){toast(e.message||'No se pudo armar el resumen.',5000)}
     M.busy=false;el.disabled=false;el.textContent=tx},
+  cfresback:()=>{if(M.cf){M.cf.res=null;cfDraw()}},
+  cfrespagar:()=>{if(M.cf){M.cf.res=null;cfDraw();const i=$('#cf-m');if(i){i.focus();i.select()}}},
+  cfresprint:()=>{if(M.cf&&M.cf.res)posPrint(cfResumenJob(M.cf.res))},
   cfprint:()=>{if(M.cf&&M.cf.ok)posPrint(cfJob(M.cf.ok))},
   reimpcierre:()=>{const c=cierres[cierres.length-1];if(c)posPrint(cierreJob(c))},
   edef:el=>{eCollectCaja();caja.defFact=el.dataset.v;LS.set('cfg',caja);ui.fact=null;equipoModal()},
