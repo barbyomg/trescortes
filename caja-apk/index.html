@@ -1,5 +1,5 @@
 <!doctype html>
-<!--caja-apk:20261218-1325-->
+<!--caja-apk:20261219-1657-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -1290,7 +1290,32 @@ function cfDraw() {
     return;
   }
   const c = f.lst[f.sel];
-  d.innerHTML = '<div class="mh" style="justify-content:space-between"><h2 style="margin:0">Cobrar fiado</h2><button class="x" data-a="cfx" aria-label="Cerrar">\xD7</button></div><div class="box"><div class="kv"><span><b>' + esc(c.nombre) + '</b></span><b class="num">debe ' + money(c.saldo) + '</b></div></div><label class="f"><span>Cu\xE1nto paga</span><input id="cf-m" type="number" inputmode="decimal" min="0" value="' + (f.monto != null ? f.monto : Math.round(c.saldo)) + '"></label><div class="lbl">Forma de pago</div><div class="chips">' + CF_MED.map((x) => '<button class="chip' + (f.medio === x[0] ? " on" : "") + '" data-a="cfmed" data-v="' + x[0] + '">' + x[1] + "</button>").join("") + '</div><div style="display:flex;gap:8px;margin-top:14px"><button class="btn" data-a="cfsel" data-v="">Otro cliente</button><button class="btn pri big" data-a="cfok" style="flex:1">Registrar cobro</button></div>' + cfTkHtml();
+  d.innerHTML = '<div class="mh" style="justify-content:space-between"><h2 style="margin:0">Cobrar fiado</h2><button class="x" data-a="cfx" aria-label="Cerrar">\xD7</button></div><div class="box"><div class="kv"><span><b>' + esc(c.nombre) + '</b></span><b class="num">debe ' + money(c.saldo) + '</b></div></div><label class="f"><span>Cu\xE1nto paga</span><input id="cf-m" type="number" inputmode="decimal" min="0" value="' + (f.monto != null ? f.monto : Math.round(c.saldo)) + '"></label><div class="lbl">Forma de pago</div><div class="chips">' + CF_MED.map((x) => '<button class="chip' + (f.medio === x[0] ? " on" : "") + '" data-a="cfmed" data-v="' + x[0] + '">' + x[1] + "</button>").join("") + '</div><div style="display:flex;gap:8px;margin-top:14px"><button class="btn" data-a="cfsel" data-v="">Otro cliente</button><button class="btn pri big" data-a="cfok" style="flex:1">Registrar cobro</button></div><button class="btn" data-a="cfresumen" style="width:100%;margin-top:8px">Imprimir resumen de cuenta</button>' + cfTkHtml();
+}
+function cfPendientes(r) {
+  const mv = (r.movs || []).slice().sort((a, b) => a.ts - b.ts), vs = mv.filter((x) => +x.monto > 0).map((x) => ({ id: x.id, ts: x.ts, fecha: x.fecha, desc: x.desc, monto: +x.monto, pend: +x.monto })), by = {};
+  vs.forEach((v) => by[v.id] = v);
+  const cob = mv.filter((x) => +x.monto < 0);
+  return cob.forEach((x) => {
+    let q = -x.monto;
+    if (x.ref && by[x.ref]) {
+      const a = Math.min(by[x.ref].pend, q);
+      by[x.ref].pend -= a, q -= a;
+    }
+    for (const v of vs) {
+      if (q <= 0) break;
+      if (v.pend <= 0) continue;
+      const a = Math.min(v.pend, q);
+      v.pend -= a, q -= a;
+    }
+  }), { pend: vs.filter((v) => v.pend > 0.5), pagos: cob.filter((x) => x.tipo === "cobro").slice(-5).reverse(), saldo: mv.reduce((a, x) => a + (+x.monto || 0), 0) };
+}
+function cfResumenJob(r) {
+  const c = cfg(), j = jb(), P = cfPendientes(r), now = Date.now();
+  return j.logo(), j.text("ESTADO DE CUENTA", { a: "c", b: 1, s: 2 }), c.nombre && j.text(c.nombre, { a: "c" }), c.direccion && j.text(c.direccion, { a: "c" }), j.hr(), j.lr("Cliente", r.nombre || "", { b: 1 }), j.lr("Fecha", fdc(ymd(new Date(now))) + " " + hhmm(now)), j.hr(), P.pend.length && (j.text("COMPRAS SIN PAGAR", { b: 1 }), P.pend.forEach((v) => {
+    const t = (r.tickets || {})[v.id] || {};
+    j.lr((t.n ? "Ticket " + t.n + " \xB7 " : "") + fdc(v.fecha), money(v.monto), { b: 1 }), (t.items || []).forEach((i) => j.text("  " + i.nombre + " " + qty(i.cant, i.unidad) + " x " + money(i.precio))), v.pend < v.monto - 0.5 && j.lr("  Pag\xF3 una parte, debe", money(Math.round(v.pend)));
+  }), j.hr()), P.pagos.length && (j.text("\xDALTIMOS PAGOS", { b: 1 }), P.pagos.forEach((x) => j.lr(fdc(x.fecha) + " " + (x.medio === "qr" ? "QR" : MEDIOS[x.medio] || x.medio || ""), "-" + money(-x.monto))), j.hr()), j.text("TOTAL QUE DEBE", { a: "c", b: 1 }), j.text(money(Math.max(0, Math.round(P.saldo))), { a: "c", b: 1, s: 2 }), P.saldo < -0.5 && j.lr("Saldo a favor", money(Math.round(-P.saldo))), j.hr(), j.text("No v\xE1lido como factura", { a: "c" }), j.text("\xA1Gracias!", { a: "c" }), j.feed(3), { lines: j.L, title: "Resumen de cuenta" };
 }
 function cfTkHtml() {
   const f = M.cf;
@@ -2109,6 +2134,20 @@ const ACT = {
     } catch (e) {
       M.busy = !1, el.disabled = !1, el.textContent = "Guardar correcci\xF3n", toast(e.message || "No se pudo corregir.", 5e3);
     }
+  },
+  cfresumen: async (el) => {
+    const f = M.cf;
+    if (!f || !f.sel || M.busy) return;
+    M.busy = !0;
+    const tx = el.textContent;
+    el.disabled = !0, el.textContent = "Armando el resumen\u2026";
+    try {
+      const r = await api.rpc("cuenta_cliente_caja", { p_cliente: f.sel }, { timeout: 15e3 });
+      posPrint(cfResumenJob(r));
+    } catch (e) {
+      toast(e.message || "No se pudo armar el resumen.", 5e3);
+    }
+    M.busy = !1, el.disabled = !1, el.textContent = tx;
   },
   cfprint: () => {
     M.cf && M.cf.ok && posPrint(cfJob(M.cf.ok));
