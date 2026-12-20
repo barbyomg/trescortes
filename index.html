@@ -2048,6 +2048,16 @@ function arcaHtml(){const n=((S.config||{}).negocio)||{},f=n.fiscal||{},pv=f.pto
   ${ui.arcaCsr?`<textarea readonly rows="4" style="width:100%;font:12px monospace;margin-top:8px">${esc(ui.arcaCsr)}</textarea>`:''}
   <label class="f" style="margin-top:10px"><span>Certificado (.crt) de ARCA</span><textarea id="ar-crt" rows="4" style="width:100%;font:12px monospace" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
   <button class="btn pri" data-a="arcert">Guardar certificado</button></details></div>`}
+/* Factura de los tickets fiados que un cobro deja saldados */
+const MEDIOS_ELEC=['transferencia','qr','mp','debito','credito'];
+function pendMap(c){const o={};fiadosDe(c||{}).forEach(v=>{o[v.id]={pend:v.pend,fecha:v.fecha}});return o}
+async function facturarSaldados(cid,antes){const c=S.clientes[cid];if(!c)return;const desp=pendMap(c),tkm={};allTickets().forEach(t=>{if(t.id)tkm[t.id]=t});
+  const ids=Object.keys(antes).filter(k=>antes[k].pend>0.5&&!(desp[k]&&desp[k].pend>0.5)).filter(k=>{const t=tkm[k];return t&&!t.anulado&&!(t.fiscal&&t.fiscal.estado==='ok')});
+  if(!ids.length){toast('No quedó ningún ticket saldado entero con este pago: se factura cuando se termine de pagar.',5000);return}
+  const cu=String(c.cuit||'').replace(/\D/g,''),doc=cu.length===11?{tipo:'CUIT',nro:cu,nombre:c.nombre}:null;let ok=0,err=[];
+  toast('Facturando '+ids.length+(ids.length===1?' ticket…':' tickets…'),3000);
+  for(const k of ids){const t=tkm[k],f=t.fecha||antes[k].fecha;try{const r=await sb.rpc('preparar_factura_cobro',{p_fecha:f,p_id:k,p_doc:doc});if(r.error)throw new Error(r.error.message);await arcaLlamar({fecha:f,id:k});ok++}catch(e){err.push('ticket '+(t.n||'')+': '+e.message)}}
+  toast(ok?('Factura C emitida para '+ok+(ok===1?' ticket':' tickets')+(err.length?'. No se pudo con '+err.join(' · '):'.')):('No se pudo facturar: '+err.join(' · ')),err.length?9000:4000)}
 async function arcaLlamar(body){if(mode!=='sb'||!sb){toast('Esto funciona con el servidor conectado.');return null}
   const {data,error}=await sb.functions.invoke('facturar',{body});
   if(error){let m=error.message;try{const j=await error.context.json();m=j.error||m}catch(e){}throw new Error(m)}
@@ -2317,6 +2327,7 @@ function ctaModal(tab,id){
   <div style="display:flex;gap:8px;margin:14px 0;flex-wrap:wrap;align-items:flex-end"><label class="f" style="margin:0;flex:1 1 140px"><span>Monto</span><input id="cta-monto" type="number" min="0" step="100" value="${sd>0?Math.round(sd):''}"></label>
   <label class="f" style="margin:0;flex:1 1 140px"><span>Medio</span><select id="cta-medio">${(isC?(x.empleado?['sueldo',...MEDIOS_COBRO]:x.propietario?['alquiler',...MEDIOS_COBRO]:MEDIOS_COBRO):['efectivo','transferencia']).map(k=>`<option value="${k}">${k==='sueldo'?'Descontar del sueldo':k==='alquiler'?'Descontar del alquiler':MEDIOS[k]}</option>`).join('')}</select></label>
   <button class="btn pri" data-a="${isC?'cobro':'pagoprov'}">${isC?'Registrar cobro':'Registrar pago'}</button></div>
+  ${isC&&!x.empleado&&!x.propietario?`<label style="display:flex;gap:8px;align-items:center;margin:-6px 0 12px"><input id="cta-fac" type="checkbox" style="width:18px;height:18px"><span class="small">Facturar (Factura C) los tickets que se cancelan con este pago <span class="muted">— se tilda solo con transferencia, QR o tarjeta</span></span></label>`:''}
   ${isC?(()=>{const T=cliTickets(id),v=ui.ctaV==='ec'?'ec':ui.ctaV==='mov'||!T.length?'mov':'tk';return `<div class="chips" style="margin-bottom:8px"><button class="chip ${v==='tk'?'on':''}" data-a="ctav" data-v="tk" ${T.length?'':'disabled'}>Tickets (${T.filter(t=>!t.anulado).length})</button><button class="chip ${v==='mov'?'on':''}" data-a="ctav" data-v="mov">Cuenta corriente</button><button class="chip ${v==='ec'?'on':''}" data-a="ctav" data-v="ec">Estado de cuenta</button></div>`+(v==='tk'?cliTicketsHtml(T):v==='ec'?ecHtml(id):'')})():''}
   ${isC&&(ui.ctaV==='ec'||ui.ctaV!=='mov'&&cliTickets(id).length)?'':mv.length?(()=>{const fe={};if(isC)fiadosDe(x).forEach(v=>fe[v.id]=v);return `<div class="tw"><table><thead><tr><th>Fecha</th><th>Detalle</th><th class="n">Monto</th>${isC?'<th>Estado</th>':''}</tr></thead><tbody>${mv.slice(0,40).map(m=>`<tr><td>${fdc(m.fecha)}</td><td>${esc(m.desc||'')}</td><td class="n ${m.monto<0?'pos-v':''}">${money(m.monto)}</td>${isC?`<td>${fe[m.id]?fiadoEstado(fe[m.id])+(fe[m.id].pend>0?` <button class="btn sm" data-a="cobrarfiado" data-c="${esc(id)}" data-id="${esc(m.id)}" data-modal="1">Cobrar</button>`:''):''}</td>`:''}</tr>`).join('')}</tbody></table></div>`})():'<p class="muted">Sin movimientos.</p>'}
   <div class="md-foot"><button class="btn" data-a="close">Cerrar</button></div>`,'wide');
@@ -2649,15 +2660,16 @@ ofcart:el=>{(ui.of||(ui.of={})).cart=el.dataset.v;render()},ofpag:el=>{(ui.of||(
     if(medio==='sueldo'){save('clientes',M.id,{movs:{[id]:{ts,fecha:f,tipo:'cobro',monto:-v,medio:'sueldo',desc:'Descontado del sueldo'}}});
       save('gastos',f.slice(0,7),{mes:f.slice(0,7),variables:{['ds-'+id]:{ts,fecha:f,tipo:'sueldo',medio:'descuento',monto:v,factura:false,concepto:'Sueldo',empleado:c.nombre,descripcion:'Sueldo - '+c.nombre+' (descontado de su cuenta)'}}});
       toast('Descontado del sueldo de '+c.nombre+': '+money(v));ctaModal('clientes',M.id);return}
+    const fac=!!($('#cta-fac')||{}).checked,antes=fac?pendMap(c):null,cid=M.id;
     save('clientes',M.id,{movs:{[id]:{ts,fecha:f,tipo:'cobro',monto:-v,medio,desc:'Cobro en '+(medio==='qr'?'QR':MEDIOS[medio].toLowerCase())}}});
     save('caja',f,{fecha:f,movs:{[id]:{ts,tipo:'cobro',monto:v,desc:'Cobro a '+c.nombre,medio}}});
-    toast('Cobro registrado: '+money(v));ctaModal('clientes',M.id)},
+    toast('Cobro registrado: '+money(v));ctaModal('clientes',M.id);if(fac)facturarSaldados(cid,antes)},
   cobrarfiado:el=>{const cid=el.dataset.c,c=S.clientes[cid];if(!c)return;const v=fiadosDe(c).find(x=>x.id===el.dataset.id);if(!v||v.pend<=0)return;
     let medio;if(el.dataset.modal){medio=$('#cta-medio').value}else{const s=$('#fm-'+el.dataset.i);medio=s?s.value:'efectivo'}
-    const id=uid(),f=ymd(),ts=Date.now();
+    const id=uid(),f=ymd(),ts=Date.now(),fac=el.dataset.modal?!!($('#cta-fac')||{}).checked:MEDIOS_ELEC.includes(medio),antes=fac?pendMap(c):null;
     save('clientes',cid,{movs:{[id]:{ts,fecha:f,tipo:'cobro',monto:-v.pend,medio,ref:v.id,desc:'Pago de '+(v.desc||'fiado del '+fdc(v.fecha))+' en '+(medio==='qr'?'QR':MEDIOS[medio].toLowerCase())}}});
     save('caja',f,{fecha:f,movs:{[id]:{ts,tipo:'cobro',monto:v.pend,desc:'Cobro fiado a '+c.nombre,medio}}});
-    toast('Cobrado '+money(v.pend)+' a '+c.nombre+' en '+(medio==='qr'?'QR':MEDIOS[medio].toLowerCase())+'.');if(el.dataset.modal)ctaModal('clientes',cid);else render()},
+    toast('Cobrado '+money(v.pend)+' a '+c.nombre+' en '+(medio==='qr'?'QR':MEDIOS[medio].toLowerCase())+'.');if(el.dataset.modal)ctaModal('clientes',cid);else render();if(fac)facturarSaldados(cid,antes)},
   semE:el=>{ui.semE=masDias(ui.semE||lunes(ymd()),+el.dataset.v);render()},
   ir:el=>{location.hash=el.dataset.v},
   nuevaelab:()=>elabModal(),
@@ -3030,7 +3042,7 @@ document.addEventListener('input',e=>{const t=e.target;
   if(t.id==='paga'){ui.paga=t.value;const v=$('#vuelto');if(v)v.innerHTML=vueltoHtml(cartTotal(),num(t.value));document.querySelectorAll('.bills .chip').forEach(c=>c.classList.toggle('on',+c.dataset.v===num(t.value)));return}
   if($('#modal').contains(t)&&M.onInput)M.onInput(e);
 });
-document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.pe){(ui.pe||(ui.pe={}))[t.dataset.pe]=t.value===''?null:num(t.value);render();return}if(t.classList&&t.classList.contains('pmay')){const v=Math.round(num(t.value));const p=prod(t.dataset.pid);if(!p)return;if(v>0&&v>=+p.precio){toast('El precio por mayor tiene que ser menor que el del público.');t.value=p.mayor||'';return}save('productos',t.dataset.pid,{mayor:v>0?v:null});render();return}if(t.dataset&&t.dataset.cb&&ui.cbo){comboLeer();comboRender();return}
+document.addEventListener('change',e=>{if(e.target&&e.target.id==='cta-medio'){const cb=$('#cta-fac');if(cb)cb.checked=MEDIOS_ELEC.includes(e.target.value)}const t=e.target;if(t.dataset&&t.dataset.pe){(ui.pe||(ui.pe={}))[t.dataset.pe]=t.value===''?null:num(t.value);render();return}if(t.classList&&t.classList.contains('pmay')){const v=Math.round(num(t.value));const p=prod(t.dataset.pid);if(!p)return;if(v>0&&v>=+p.precio){toast('El precio por mayor tiene que ser menor que el del público.');t.value=p.mayor||'';return}save('productos',t.dataset.pid,{mayor:v>0?v:null});render();return}if(t.dataset&&t.dataset.cb&&ui.cbo){comboLeer();comboRender();return}
   if(t.id==='of-foto'&&t.files&&t.files[0]){const fr=new FileReader();fr.onload=()=>{const i=new Image();i.onload=()=>{ui.ofFoto=i;render()};i.src=fr.result};fr.readAsDataURL(t.files[0]);return}
   if(t.dataset.c==='pr-ck'){const u=prUI();if(t.checked)u.sel[t.dataset.pid]=1;else delete u.sel[t.dataset.pid];prRefrescar();return}
   if(t.dataset.c==='pr-all'){const u=prUI();prFilas().forEach(p=>{if(t.checked)u.sel[p.id]=1;else delete u.sel[p.id]});prRefrescar();return}
