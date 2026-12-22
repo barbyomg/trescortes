@@ -891,6 +891,8 @@ VIEWS.caja=()=>{
     <div><h3 style="margin-top:0">Bancos</h3><div class="tw"><table><tbody>${otros.map(k=>`<tr><td>${MEDIOS[k]}</td><td class="n">${money(pm[k])}</td></tr>`).join('')}${otros.length?'':'<tr><td class="muted">Hoy no entró nada por banco.</td></tr>'}<tr class="tot"><td>Total bancos</td><td class="n">${money(totOtros)}</td></tr></tbody></table></div></div>
   </div>
   <h3 style="margin-top:18px">Total de todo</h3><div class="tw"><table><tbody>
+    <tr><td>Efectivo <span class="small muted">(ya restados los gastos)</span></td><td class="n">${money(esp)}</td></tr>
+    <tr><td>Bancos</td><td class="n">${money(totOtros)}</td></tr>
     <tr class="tot"><td>Total que debería haber</td><td class="n">${money(esp+totOtros)}</td></tr>
   </tbody></table></div><div>
   </div></details>
