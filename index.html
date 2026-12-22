@@ -901,10 +901,10 @@ VIEWS.caja=()=>{
   <details class="box cjdet" style="margin-top:12px"><summary><b>Gastos del día</b> <span class="muted">· ${gl.length?gl.length+(gl.length===1?' gasto':' gastos')+' · '+money(gl.reduce((s,g)=>s+(+g.monto||0),0)):'ninguno'}</span></summary>
   ${gl.length?`<div class="tw"><table><thead><tr><th>Hora</th><th>Gasto</th><th>Se pagó con</th><th class="n">Monto</th><th></th></tr></thead><tbody>${gl.map(g=>`<tr><td>${fhr(g.ts)}</td><td>${esc(g.descripcion)}</td><td>${g.medio==='caja'?'Efectivo de caja':g.medio==='transferencia'?'Transferencia':g.medio==='descuento'?'Descontado de su cuenta':'Otro medio'}</td><td class="n">${money(g.monto)}</td><td class="n"><div style="display:flex;gap:8px;justify-content:flex-end;align-items:center"><button class="btn sm" data-a="cjeditg" data-id="${g.id}" data-m="${dia.slice(0,7)}">Editar</button><button class="x" data-a="cjrmg" data-id="${g.id}" data-m="${dia.slice(0,7)}" aria-label="Borrar">×</button></div></td></tr>`).join('')}</tbody></table></div>`:'<div class="box muted">No se cargaron gastos en la caja este día.</div>'}</details>
   ${(()=>{const nm=m=>esc(String(m.desc||'').replace(/^Cobro (fiado )?a /,'')),md=m=>m.medio==='qr'?'QR':(MEDIOS[m.medio]||m.medio),cb=[...cobL,...cobO];
-   return `<div class="box" style="margin-top:12px"><h3 style="margin-top:0">Fiados <span class="small muted">· aparte</span></h3><div class="tw"><table><tbody>
+   return `<div class="box" style="margin-top:12px"><h3 style="margin-top:0">Fiados</h3><div class="tw"><table><tbody>
     <tr><td>Vendido al fiado hoy</td><td class="n">${money(pm.cc||0)}</td></tr>
     <tr class="tot"><td>Fiados sin cobrar</td><td class="n">${money(pendDia)}</td></tr>
-    ${cb.length?cb.map(m=>`<tr><td>Cobro · ${nm(m)} <span class="small muted">${md(m)}</span></td><td class="n">${money(m.monto)}</td></tr>`).join('')+`<tr class="tot"><td>Fiados cobrados hoy <span class="small muted">(efectivo ${money(cobEf)} · bancos ${money(cobOT)})</span></td><td class="n">${money(cobEf+cobOT)}</td></tr>`:'<tr><td class="muted">Hoy no se cobraron fiados.</td></tr>'}
+    <tr class="tot"><td>Fiados cobrados hoy</td><td class="n">${money(cobEf+cobOT)}</td></tr>
    </tbody></table></div></div>`})()}
   `;
 };
