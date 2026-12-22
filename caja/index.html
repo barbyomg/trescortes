@@ -203,6 +203,7 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600;padding:8px 0
 .cbrows{display:flex;flex-direction:column;gap:10px;margin:12px 0}.cbr{display:grid;grid-template-columns:1fr 110px 120px;gap:8px;align-items:end;padding:10px 0;border-bottom:1px dashed var(--line)}.cbn{display:flex;flex-direction:column;gap:2px;align-self:center}.cbf{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}.cbf input{font-size:20px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);width:100%;box-sizing:border-box;text-align:right;font-family:var(--fd)}.cbtot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;margin:6px 0 14px}.cbtot b{font-size:30px;color:var(--accent)}@media(max-width:480px){.cbr{grid-template-columns:1fr 1fr}.cbn{grid-column:1/-1}}
 .maybar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px}.maybar .chip{border-color:var(--accent);font-weight:700}.maybar.on{background:color-mix(in srgb,var(--accent) 10%,transparent);border:1px solid var(--accent);border-radius:12px;padding:8px 10px}.maybar span{font-size:13px;color:var(--muted)}
 .cflist{display:block;margin-top:10px;max-height:52vh;overflow-y:auto;-webkit-overflow-scrolling:touch}.cflist>.cfrow{margin-bottom:6px}.cfrow{flex:0 0 auto;min-height:50px;width:100%;box-sizing:border-box;line-height:1.25;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;border:1px solid var(--line,#ddd);border-radius:10px;background:var(--card,#fff);font:inherit;font-size:16px;text-align:left;color:inherit}.cfrow i.b{font-size:12px}
+.pedbar{display:flex;align-items:center;gap:10px;margin:0 0 10px;flex-wrap:wrap}.pedbar .chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 </style>
 <style>.cartbar{padding-bottom:calc(10px + env(safe-area-inset-bottom))}main{padding-bottom:calc(100px + env(safe-area-inset-bottom))}.md{padding-bottom:calc(18px + env(safe-area-inset-bottom))}.toast{bottom:calc(92px + env(safe-area-inset-bottom))}</style></head>
 <body>
@@ -377,7 +378,7 @@ function repararVentas(){if(!cat||!cat.productos||!Object.keys(cat.productos).le
     let ok=true;v.items.forEach(i=>{if(!i.pid){const x=porNombre[String(i.nombre||'').trim().toLowerCase()];if(x)i.pid=x;else ok=false}});
     if(ok){v.sync='pend';v.err='';if(outbox.indexOf(id)<0)outbox.push(id);n++}});
   if(n)saveVentas();return n}
-async function sync(){
+async function sync(){setTimeout(pedCerrarPend,2000);
   if(syncing||!serverOn()||!sess)return;syncing=true;repararVentas();
   try{
     let sinRed=false;
@@ -459,13 +460,30 @@ function loginHtml(){return '<div class="login-bg"><div class="login"><span clas
   '<div class="center" style="margin-top:12px"><button class="btn ghost" data-a="equipo">Configurar este equipo</button></div></div></div>'}
 
 /* ---------- Vender ---------- */
+/* Pedidos: el carrito se guarda con el nombre del cliente y se cobra cuando lo retira (recién ahí es venta) */
+let pedL=null,pedTs=0,pedCarg=false;const pedPend=LS.get('pedCerrar',[]);
+function cargarPedidos(force){if(!serverOn()||!sess||pedCarg)return;if(!force&&pedL&&Date.now()-pedTs<30000)return;pedCarg=true;
+  api.rpc('pedidos_abiertos',{},{timeout:12000}).then(r=>{pedL=r||[];pedTs=Date.now();pedCarg=false;if(!M.open&&ui.view==='vender')renderBody();if(M.ped)pedDraw()}).catch(()=>{pedCarg=false})}
+function pedCerrarPend(){if(!serverOn()||!sess||!pedPend.length)return;const x=pedPend[0];api.rpc('cerrar_pedido',x,{timeout:12000}).then(()=>{pedPend.shift();LS.set('pedCerrar',pedPend);pedCerrarPend()}).catch(()=>{})}
+function pedBar(){if(!serverOn())return '';const n=(pedL||[]).length;
+  return '<div class="pedbar">'+(ui.pedId?'<span><b>Cobrando el pedido de '+esc(ui.pedNom||'')+'</b></span><button class="btn sm" data-a="pedsoltar">Soltar</button>':'<button class="chip'+(n?' on':'')+'" data-a="pedlist">Pedidos'+(n?' ('+n+')':'')+'</button>'+(n?'<span class="small muted">'+n+(n===1?' pedido esperando que lo retiren':' pedidos esperando que los retiren')+'</span>':''))+'</div>'}
+function pedJob(p){const j=jb(),c=cfg();j.logo();j.text('PEDIDO',{a:'c',b:1,s:2});j.text(p.nombre,{a:'c',b:1,s:2});j.text(fdc(ymd(new Date(p.ts)))+' '+hhmm(p.ts),{a:'c'});j.hr();
+  (p.items||[]).forEach(i=>{j.text(i.nombre);j.lr('  '+qty(i.cant,i.unidad)+' x '+money(i.precio),money(Math.round(i.cant*i.precio)))});j.hr();j.lr('TOTAL',money(p.total),{b:1,s:2});
+  if(p.nota){j.hr();j.text('Nota: '+p.nota)}j.hr();j.text('A cobrar cuando lo retira',{a:'c'});if(c.nombre)j.text(c.nombre,{a:'c'});j.feed(3);return {lines:j.L,title:'Pedido '+p.nombre}}
+function pedDraw(){const d=$('.md');if(!d||!M.ped)return;const L=pedL;
+  d.innerHTML='<div class="mh" style="justify-content:space-between"><h2 style="margin:0">Pedidos</h2><button class="x" data-a="pedx" aria-label="Cerrar">×</button></div>'+
+   (L==null?'<p class="small muted">Buscando pedidos…</p>':!L.length?'<p class="small muted">No hay pedidos esperando. Para guardar uno, armá el ticket y tocá <b>Guardar pedido</b>.</p>':
+   '<div class="cflist" style="max-height:62vh">'+L.map((p,i)=>'<div class="cfrow" style="flex-wrap:wrap;gap:6px"><span style="flex:1 1 60%;min-width:0"><b>'+esc(p.nombre)+'</b> <span class="small muted">'+fdc(ymd(new Date(p.ts)))+' '+hhmm(p.ts)+'</span><br><span class="small muted">'+(p.items||[]).map(x=>esc(x.nombre)+' '+qty(x.cant,x.unidad)).join(' · ')+(p.nota?' · '+esc(p.nota):'')+'</span></span><b class="num">'+money(p.total)+'</b>'+
+     '<div style="display:flex;gap:6px;width:100%"><button class="btn sm" data-a="pedprint" data-v="'+i+'">Imprimir</button><button class="btn sm" data-a="peddel" data-v="'+i+'" style="color:var(--bad)">Borrar</button><button class="btn sm pri" data-a="pedcob" data-v="'+i+'" style="flex:1">Cobrar</button></div></div>').join('')+'</div>')}
+function pedItems(){return ui.cart.filter(i=>!i.combo).map(i=>({pid:i.pid,nombre:i.nombre,unidad:i.unidad,cat:i.cat,cant:r3(i.cant),precio:i.precio}))}
 function venderHtml(){
   const all=prodList();
   if(!all.length)return '<div class="empty"><div class="toro">'+TORO+'</div><h2>Sin productos</h2><p>'+(serverOn()?'Revisá la conexión o pedile al administrador que cargue el catálogo.':'Configurá el servidor en el botón de ajustes, o cargá productos de prueba.')+'</p>'+(serverOn()?'<button class="btn" data-a="sync">Reintentar</button>':'<button class="btn pri" data-a="demo">Cargar productos de prueba</button>')+'</div>';
   if(ui.cat==='Ofertas'&&!all.some(p=>enOferta(p)))ui.cat='Todos';if(ui.cat==='Combos'&&!combosCaja().length)ui.cat='Todos';
   const hayMay=all.some(p=>+p.precioMay>0);if(!hayMay)ui.may=false;const vis=ui.may?all.filter(p=>+p.precioMay>0):all;if(ui.may&&(ui.cat==='Combos'||ui.cat==='Ofertas'))ui.cat='Todos';
   const cl=['Todos'].concat(!ui.may&&combosCaja().length?['Combos']:[],vis.some(p=>enOferta(p))?['Ofertas']:[],cats().filter(c=>vis.some(p=>p.cat===c)));if(vis.some(p=>catIdx(p.cat)===999))cl.push('Otros');
-  return '<div class="search">'+icon('search')+'<input id="q" type="search" placeholder="Buscar o escanear etiqueta" value="'+esc(ui.q)+'" autocomplete="off"></div>'+
+  cargarPedidos();
+  return pedBar()+'<div class="search">'+icon('search')+'<input id="q" type="search" placeholder="Buscar o escanear etiqueta" value="'+esc(ui.q)+'" autocomplete="off"></div>'+
     (hayMay?'<div class="maybar'+(ui.may?' on':'')+'"><button class="chip'+(ui.may?' on':'')+'" data-a="maytog">'+(ui.may?'✓ ':'')+'Venta por mayor</button>'+(ui.may?'<span>Solo los cortes con precio por mayor. Al cobrar elegís el negocio.</span>':'')+'</div>':'')+
     '<div class="chips">'+cl.map(c=>'<button class="chip '+(ui.cat===c?'on':'')+'" data-a="cat" data-v="'+esc(c)+'"'+(c==='Ofertas'||c==='Combos'?' style="border-color:var(--accent);font-weight:700"':'')+'>'+(c==='Ofertas'?'Ofertas de hoy':esc(c))+'</button>').join('')+'</div>'+
     '<div class="tags" id="tags">'+tilesHtml()+'</div>';
@@ -515,7 +533,7 @@ function renderCart(){
   if(ui.view!=='vender'){c.innerHTML='';c.className='';return}
   c.className='cartbar';
   c.innerHTML='<button class="tot" data-a="cobro" '+(ui.cart.length?'':'disabled')+'><span>'+(ui.cart.length?ui.cart.length+(ui.cart.length===1?' producto':' productos')+', tocá para ver':'Ticket vacío')+'</span><b class="num">'+money(totalCobro())+'</b></button>'+
-    '<button class="btn pri" data-a="cobro" '+(ui.cart.length?'':'disabled')+'>Cobrar</button>';
+    (serverOn()&&ui.cart.length&&!ui.may?'<button class="btn" data-a="pedsave" style="padding:0 12px;min-width:0;background:#fff;color:#1a1a1a;border-color:#fff">'+(ui.pedId?'Actualizar':'Pedido')+'</button>':'')+'<button class="btn pri" data-a="cobro" '+(ui.cart.length?'':'disabled')+'>Cobrar</button>';
 }
 function refreshTiles(){const t=$('#tags');if(t)t.innerHTML=tilesHtml();renderCart()}
 
@@ -644,6 +662,7 @@ async function confirmar(){
     doc:doc?{tipo:doc.length===11?'CUIT':'DNI',nro:doc,nombre:($('#docnom')||{}).value||''}:null,
     usuario:sess&&sess.user?sess.user.email:'',sync:serverOn()?'pend':'local',fiscal:{estado:ui.fact==='no'?'no':'pendiente'}};
   const paga=num(ui.paga),vuelto=ui.mix?vueltoMix:v.medio==='efectivo'&&paga>v.total?paga-v.total:0;
+  if(ui.pedId){v.pedido=ui.pedId;pedPend.push({p_id:ui.pedId,p_estado:'cobrado',p_venta:v.id});LS.set('pedCerrar',pedPend);pedL=(pedL||[]).filter(x=>x.id!==ui.pedId);ui.pedId=null;ui.pedNom='';setTimeout(pedCerrarPend,1500)}
   ventas[v.id]=v;if(serverOn())outbox.push(v.id);saveVentas();
   ui.cart=[];ui.paga='';ui.medio='efectivo';ui.mix=null;ui.cliente='';ui.cliNom='';ui.fact=null;ui.doc='';ui.docNom='';ui.emp=null;ui.neg=null;
   refreshTiles();
@@ -1192,6 +1211,26 @@ const ACT={
   cfrespagar:()=>{if(M.cf){M.cf.res=null;cfDraw();const i=$('#cf-m');if(i){i.focus();i.select()}}},
   cfresprint:()=>{if(M.cf&&M.cf.res)posPrint(cfResumenJob(M.cf.res))},
   cfprint:()=>{if(M.cf&&M.cf.ok)posPrint(cfJob(M.cf.ok))},
+  pedlist:()=>{if(!serverOn()||!sess){toast('Para ver los pedidos la caja tiene que estar conectada.');return}openModal('<h2>Pedidos</h2>');M.ped=true;pedDraw();cargarPedidos(true)},
+  pedx:()=>{M.ped=null;M.busy=false;closeModal()},
+  pedsave:()=>{if(!ui.cart.length)return;if(!serverOn()||!sess){toast('Para guardar pedidos la caja tiene que estar conectada.');return}if(ui.cart.some(i=>i.combo)){toast('Los combos no se pueden guardar como pedido: cobralos en el momento.');return}
+    openModal('<h2 style="margin-bottom:8px">Guardar pedido</h2><p class="small muted">Queda guardado sin cobrar. Cuando lo retiren, lo abrís en <b>Pedidos</b> y lo cobrás con su forma de pago.</p><label class="f"><span>Nombre del cliente</span><input id="ped-nom" maxlength="60" autocomplete="off" value="'+esc(ui.pedNom||'')+'"></label><label class="f"><span>Nota (opcional)</span><input id="ped-nota" maxlength="200" placeholder="Ej.: retira 19 hs, cortar fino"></label>'+
+      '<label style="display:flex;gap:8px;align-items:center;margin:6px 0 12px"><input id="ped-imp" type="checkbox" checked style="width:20px;height:20px"><span>Imprimir el pedido para la bolsa</span></label><div style="display:flex;gap:8px"><button class="btn" data-a="pedx">Cancelar</button><button class="btn pri big" data-a="pedok" style="flex:1">Guardar pedido · '+money(cartTotal())+'</button></div>');
+    setTimeout(()=>{const i=$('#ped-nom');if(i)i.focus()},60)},
+  pedok:async el=>{if(M.busy)return;const nom=(($('#ped-nom')||{}).value||'').trim();if(!nom){toast('Poné el nombre del cliente.');return}
+    const p={id:ui.pedId||('pd'+caja.num+'-'+uid()),nombre:nom,nota:(($('#ped-nota')||{}).value||'').trim(),items:pedItems(),total:cartTotal(),caja:String(caja.num),ts:Date.now()},imp=!!($('#ped-imp')||{}).checked;
+    M.busy=true;el.disabled=true;el.textContent='Guardando…';
+    try{await api.rpc('guardar_pedido',{p},{timeout:15000});M.busy=false;closeModal();if(imp)posPrint(pedJob(p));
+      ui.cart=[];ui.pedId=null;ui.pedNom='';ui.paga='';ui.medio='efectivo';ui.mix=null;ui.cliente='';ui.cliNom='';ui.fact=null;ui.doc='';ui.docNom='';ui.emp=null;ui.neg=null;
+      toast('Pedido de '+nom+' guardado.');pedL=null;cargarPedidos(true);renderBody()}
+    catch(e){M.busy=false;el.disabled=false;el.textContent='Guardar pedido';toast(e.message||'No se pudo guardar el pedido.',5000)}},
+  pedprint:el=>{const p=(pedL||[])[+el.dataset.v];if(p)posPrint(pedJob(p))},
+  peddel:async el=>{const p=(pedL||[])[+el.dataset.v];if(!p)return;if(!confirm('¿Borrar el pedido de '+p.nombre+'? No se cobra ni descuenta nada.'))return;
+    try{await api.rpc('cerrar_pedido',{p_id:p.id,p_estado:'borrado',p_venta:null},{timeout:12000});toast('Pedido borrado.');pedL=(pedL||[]).filter(x=>x.id!==p.id);pedDraw();renderCart()}catch(e){toast(e.message||'No se pudo borrar.')}},
+  pedcob:el=>{const p=(pedL||[])[+el.dataset.v];if(!p)return;if(ui.cart.length&&!confirm('Hay productos en el ticket. ¿Los reemplazo por el pedido de '+p.nombre+'?'))return;
+    ui.cart=(p.items||[]).map(x=>{const q=cat.productos[x.pid];const pr=q?precioPara(q,+x.cant):+x.precio;return {pid:x.pid,nombre:q?q.nombre:x.nombre,unidad:x.unidad||(q&&q.unidad)||'kg',cat:x.cat||(q&&q.cat),cant:+x.cant,precio:pr,imp:null,escala:!!(q&&escala(q)&&pr===escala(q).precio),oferta:!!(q&&enOferta(q))}});
+    ui.pedId=p.id;ui.pedNom=p.nombre;ui.may=false;M.ped=null;closeModal();location.hash='vender';renderBody();toast('Pedido de '+p.nombre+' cargado. Revisá y tocá Cobrar.',4000)},
+  pedsoltar:()=>{if(!confirm('¿Soltar el pedido? Sigue guardado en Pedidos para cobrarlo después.'))return;ui.cart=[];ui.pedId=null;ui.pedNom='';renderBody()},
   reimpcierre:()=>{const c=cierres[cierres.length-1];if(c)posPrint(cierreJob(c))},
   edef:el=>{eCollectCaja();caja.defFact=el.dataset.v;LS.set('cfg',caja);ui.fact=null;equipoModal()},
   pw:el=>{eCollectCaja();const p=pCollect();p.width=+el.dataset.v;pPersist(p);equipoModal()},
