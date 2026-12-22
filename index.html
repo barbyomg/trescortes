@@ -871,13 +871,13 @@ VIEWS.caja=()=>{
   const estado=cis.length?'<span class="b neu">Cerrada</span>':aps.length?'<span class="b ok">Abierta desde las '+fhr(aps[0].ts)+'</span>':'<span class="b warn">Sin abrir</span>';
   return `<div class="head"><div><h1>Caja del día</h1><p class="sub" style="margin:4px 0 0"><span style="text-transform:capitalize">${fdl(dia)}</span> · ${estado}</p></div>
   <div class="actions"><button class="btn" data-a="diatk">Ver tickets del día</button><input type="date" value="${dia}" data-c="cajadia" aria-label="Día" style="width:auto"></div></div>
-  ${(()=>{const cr=cobrosRango(dia,dia),vc=Math.max(0,(r.ventas||0)-(pm.cc||0)),entE=ef+cobEf,entO=totOtros+cobOT,dif=ci&&ci.contado!=null?ciDif(ci):null;
+  ${(()=>{const cr=cobrosRango(dia,dia),vc=Math.max(0,(r.ventas||0)-(pm.cc||0)),entE=ef,entO=totOtros,dif=ci&&ci.contado!=null?ciDif(ci):null;
    return `<div class="strip cajasimple">
     <div><span class="sl">Vendido</span><span class="sv">${money(r.ventas)}</span><span class="ss">${r.n} ${r.n===1?'ticket':'tickets'}${pm.cc?' · al fiado '+money(pm.cc):''}</span></div>
-    <div><span class="sl">Entró a la caja</span><span class="sv">${money(vc+cr.tot)}</span><span class="ss">efectivo ${money(entE)} · bancos ${money(entO)}${cr.tot?'<br>incluye cobros de fiados '+money(cr.tot):''}</span></div>
+    <div><span class="sl">Entró a la caja</span><span class="sv">${money(entE+entO)}</span><span class="ss">efectivo ${money(entE)} · bancos ${money(entO)}</span></div>
     <div><span class="sl">Efectivo en el cajón</span><span class="sv">${money(esp)}</span><span class="ss">${dif!=null?'contado '+money(ci.contado)+' · '+ciDifHtml(dif,ci):'lo que debería haber'}</span></div>
     <div><span class="sl">Fiado sin cobrar</span><span class="sv">${money(pendDia)}</span><span class="ss">${pm.cc?'de '+money(pm.cc)+' fiado hoy':'hoy no se fió'}</span></div>
-   </div>${cr.n?`<details class="box cjdet" style="margin-top:12px"><summary><b>Cobros de fiados del día</b> <span class="muted">· ${money(cr.tot)}</span></summary>${cobrosBoxHtml(cr,'').replace('<div class="box" style="margin-top:14px">','<div>')}</details>`:''}`})()}
+   </div>`})()}
   <details class="box cjdet" style="margin-top:12px"><summary><b>Detalle del efectivo y bancos</b></summary>
   <div class="cols" style="margin-top:18px">
     <div><h3 style="margin-top:0">Efectivo del cajón</h3><div class="tw"><table><tbody>
@@ -889,12 +889,12 @@ VIEWS.caja=()=>{
       <tr class="tot"><td>Tendría que haber</td><td class="n">${money(esp)}</td></tr>
       ${ci&&ci.contado!=null?`<tr><td>Contado al cerrar <span class="small muted">(${fhr(ci.hasta)})</span></td><td class="n">${money(ci.contado)}</td></tr><tr><td>Diferencia</td><td class="n">${ciDifHtml(ciDif(ci),ci)}</td></tr>`:cis.length?`<tr><td colspan="2" class="small muted">Se cerró sin contar el efectivo. Podés cargar el conteo en <span data-a="ir" data-v="cierres" style="text-decoration:underline;cursor:pointer">Cierres de caja</span>.</td></tr>`:''}
     </tbody></table></div></div>
-    <div><h3 style="margin-top:0">Bancos</h3><div class="tw"><table><tbody>${otros.map(k=>`<tr><td>${MEDIOS[k]}</td><td class="n">${money(pm[k])}</td></tr>`).join('')}${cobOT?`<tr><td>Cobros de fiados<br><span class="small muted">${cobO.map(m=>esc(String(m.desc||'').replace(/^Cobro (fiado )?a /,''))+' '+(m.medio==='qr'?'QR':MEDIOS[m.medio])+' '+money(m.monto)).join(' · ')}</span></td><td class="n">+${money(cobOT)}</td></tr>`:''}${otros.length||cobOT?'':'<tr><td class="muted">Hoy no entró nada por banco.</td></tr>'}<tr class="tot"><td>Total bancos</td><td class="n">${money(totOtros+cobOT)}</td></tr></tbody></table></div></div>
+    <div><h3 style="margin-top:0">Bancos</h3><div class="tw"><table><tbody>${otros.map(k=>`<tr><td>${MEDIOS[k]}</td><td class="n">${money(pm[k])}</td></tr>`).join('')}${otros.length?'':'<tr><td class="muted">Hoy no entró nada por banco.</td></tr>'}<tr class="tot"><td>Total bancos</td><td class="n">${money(totOtros)}</td></tr></tbody></table></div></div>
   </div>
   <h3 style="margin-top:18px">Total de todo</h3><div class="tw"><table><tbody>
-    <tr><td>Efectivo <span class="small muted">(ventas ${money(ef)}${cobEf?' + cobros '+money(cobEf):''})</span></td><td class="n">${money(ef+cobEf)}</td></tr>
-    <tr><td>Bancos <span class="small muted">(ventas ${money(totOtros)}${cobOT?' + cobros '+money(cobOT):''})</span></td><td class="n">${money(totOtros+cobOT)}</td></tr>
-    <tr class="tot"><td>Total que entró</td><td class="n">${money(ef+cobEf+totOtros+cobOT)}</td></tr>
+    <tr><td>Efectivo</td><td class="n">${money(ef)}</td></tr>
+    <tr><td>Bancos</td><td class="n">${money(totOtros)}</td></tr>
+    <tr class="tot"><td>Total que entró</td><td class="n">${money(ef+totOtros)}</td></tr>
     ${pm.cc?`<tr><td>Vendido al fiado <span class="small muted">(todavía sin cobrar ${money(pendDia)})</span></td><td class="n">${money(pm.cc)}</td></tr>`:''}
     <tr><td>Gastos pagados con la caja</td><td class="n">${gcT?'−'+money(gcT):money(0)}</td></tr>
   </tbody></table></div><div>
