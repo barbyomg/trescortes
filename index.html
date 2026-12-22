@@ -390,6 +390,7 @@ h1{font-weight:600}
 #pkov .pkl{overflow:auto;margin-top:6px;flex:1}#pkov .pkl button{display:flex;justify-content:space-between;gap:10px;width:100%;padding:13px 6px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}#pkov .pkl button span{color:var(--muted);text-align:right}#pkov .pkl button.on{background:color-mix(in srgb,var(--acc2,#A3242B) 12%,transparent)}
 #pkov input{width:100%;margin:8px 0 2px}
 td .pkbtn{min-width:150px}
+.cjdet summary{cursor:pointer;list-style:none;padding:2px 0}.cjdet summary::-webkit-details-marker{display:none}.cjdet summary:after{content:' ▾';color:var(--muted)}.cjdet[open] summary:after{content:' ▴'}.cjdet[open] summary{margin-bottom:10px}.cjdet .cols{margin-top:0!important}
 </style>
 </head>
 <body>
@@ -870,13 +871,14 @@ VIEWS.caja=()=>{
   const estado=cis.length?'<span class="b neu">Cerrada</span>':aps.length?'<span class="b ok">Abierta desde las '+fhr(aps[0].ts)+'</span>':'<span class="b warn">Sin abrir</span>';
   return `<div class="head"><div><h1>Caja del día</h1><p class="sub" style="margin:4px 0 0"><span style="text-transform:capitalize">${fdl(dia)}</span> · ${estado}</p></div>
   <div class="actions"><button class="btn" data-a="diatk">Ver tickets del día</button><input type="date" value="${dia}" data-c="cajadia" aria-label="Día" style="width:auto"></div></div>
-  <div class="strip">
-    <div><span class="sl">Vendido en el día</span><span class="sv">${money(r.ventas)}</span><span class="ss">${r.n} ${r.n===1?'ticket':'tickets'}</span></div>
-    <div><span class="sl">Efectivo en el cajón</span><span class="sv">${money(esp)}</span><span class="ss">${ci&&ci.contado!=null?'Contado al cerrar: '+money(ci.contado):'Lo que debería haber'}</span></div>
-    <div><span class="sl">Tarjetas, QR y transferencias</span><span class="sv">${money(totOtros+cobOT)}</span><span class="ss">${cobOT?'ventas '+money(totOtros)+' + cobros de fiados '+money(cobOT):'No pasa por el cajón'}</span></div>
-    <div><span class="sl">Fiado pendiente de cobro</span><span class="sv">${money(pendDia)}</span><span class="ss">${pm.cc?'de '+money(pm.cc)+' vendido al fiado hoy'+(pendDia<pm.cc?' · el resto ya se cobró':''):'Hoy no se vendió al fiado'}</span></div>
-  </div>
-  ${(()=>{const cr=cobrosRango(dia,dia),vc=Math.max(0,(r.ventas||0)-(pm.cc||0));return `<div class="strip" style="margin-top:8px"><div><span class="sl">Total que entró hoy</span><span class="sv">${money(vc+cr.tot)}</span><span class="ss">ventas cobradas ${money(vc)} + cobros ${money(cr.tot)}</span></div><div><span class="sl">Cobros de fiados</span><span class="sv">${money(cr.fiado+cr.empleado)}</span><span class="ss">${cr.empleado?'incluye empleados '+money(cr.empleado):'clientes particulares'}</span></div><div><span class="sl">Cobros de negocios</span><span class="sv">${money(cr.negocio)}</span><span class="ss">ventas por mayor a cuenta</span></div></div>`+cobrosBoxHtml(cr,'Cobros del día')})()}
+  ${(()=>{const cr=cobrosRango(dia,dia),vc=Math.max(0,(r.ventas||0)-(pm.cc||0)),entE=ef+cobEf,entO=totOtros+cobOT,dif=ci&&ci.contado!=null?ciDif(ci):null;
+   return `<div class="strip cajasimple">
+    <div><span class="sl">Vendido</span><span class="sv">${money(r.ventas)}</span><span class="ss">${r.n} ${r.n===1?'ticket':'tickets'}${pm.cc?' · al fiado '+money(pm.cc):''}</span></div>
+    <div><span class="sl">Entró a la caja</span><span class="sv">${money(vc+cr.tot)}</span><span class="ss">efectivo ${money(entE)} · bancos ${money(entO)}${cr.tot?'<br>incluye cobros de fiados '+money(cr.tot):''}</span></div>
+    <div><span class="sl">Efectivo en el cajón</span><span class="sv">${money(esp)}</span><span class="ss">${dif!=null?'contado '+money(ci.contado)+' · '+ciDifHtml(dif,ci):'lo que debería haber'}</span></div>
+    <div><span class="sl">Fiado sin cobrar</span><span class="sv">${money(pendDia)}</span><span class="ss">${pm.cc?'de '+money(pm.cc)+' fiado hoy':'hoy no se fió'}</span></div>
+   </div>${cr.n?`<details class="box cjdet" style="margin-top:12px"><summary><b>Cobros de fiados del día</b> <span class="muted">· ${money(cr.tot)}</span></summary>${cobrosBoxHtml(cr,'').replace('<div class="box" style="margin-top:14px">','<div>')}</details>`:''}`})()}
+  <details class="box cjdet" style="margin-top:12px"><summary><b>Detalle del efectivo y bancos</b></summary>
   <div class="cols" style="margin-top:18px">
     <div><h3 style="margin-top:0">Efectivo del cajón</h3><div class="tw"><table><tbody>
       <tr><td>Al abrir${aps.length?' <span class="small muted">('+aps.map(a=>fhr(a.ts)).join(', ')+')</span>':''}</td><td class="n">${aps.length?money(ap):'—'}</td></tr>
@@ -887,10 +889,10 @@ VIEWS.caja=()=>{
       <tr class="tot"><td>Tendría que haber</td><td class="n">${money(esp)}</td></tr>
       ${ci&&ci.contado!=null?`<tr><td>Contado al cerrar <span class="small muted">(${fhr(ci.hasta)})</span></td><td class="n">${money(ci.contado)}</td></tr><tr><td>Diferencia</td><td class="n">${ciDifHtml(ciDif(ci),ci)}</td></tr>`:cis.length?`<tr><td colspan="2" class="small muted">Se cerró sin contar el efectivo. Podés cargar el conteo en <span data-a="ir" data-v="cierres" style="text-decoration:underline;cursor:pointer">Cierres de caja</span>.</td></tr>`:''}
     </tbody></table></div></div>
-    <div><h3 style="margin-top:0">Otros medios</h3><div class="tw"><table><tbody>${otros.length?otros.map(k=>`<tr><td>${MEDIOS[k]}</td><td class="n">${money(pm[k])}</td></tr>`).join('')+`<tr class="tot"><td>Total</td><td class="n">${money(totOtros)}</td></tr>`:'<tr><td class="muted">Hoy no hubo ventas con tarjeta, QR ni transferencia.</td></tr>'}${cobOT?`<tr><td>Cobros de fiados<br><span class="small muted">${cobO.map(m=>esc(String(m.desc||'').replace(/^Cobro (fiado )?a /,''))+' '+(m.medio==='qr'?'QR':MEDIOS[m.medio])+' '+money(m.monto)).join(' · ')}</span></td><td class="n">+${money(cobOT)}</td></tr><tr class="tot"><td>Total con cobros</td><td class="n">${money(totOtros+cobOT)}</td></tr>`:''}${pm.cc?`<tr><td>Fiado</td><td class="n">${money(pm.cc)}</td></tr>`:''}</tbody></table></div></div>
-  </div>
-  <h3 style="margin-top:22px">Gastos cargados en la caja</h3>
-  ${gl.length?`<div class="tw"><table><thead><tr><th>Hora</th><th>Gasto</th><th>Se pagó con</th><th class="n">Monto</th><th></th></tr></thead><tbody>${gl.map(g=>`<tr><td>${fhr(g.ts)}</td><td>${esc(g.descripcion)}</td><td>${g.medio==='caja'?'Efectivo de caja':g.medio==='transferencia'?'Transferencia':g.medio==='descuento'?'Descontado de su cuenta':'Otro medio'}</td><td class="n">${money(g.monto)}</td><td class="n"><div style="display:flex;gap:8px;justify-content:flex-end;align-items:center"><button class="btn sm" data-a="cjeditg" data-id="${g.id}" data-m="${dia.slice(0,7)}">Editar</button><button class="x" data-a="cjrmg" data-id="${g.id}" data-m="${dia.slice(0,7)}" aria-label="Borrar">×</button></div></td></tr>`).join('')}</tbody></table></div>`:'<div class="box muted">No se cargaron gastos en la caja este día.</div>'}
+    <div><h3 style="margin-top:0">Bancos</h3><div class="tw"><table><tbody>${otros.length?otros.map(k=>`<tr><td>${MEDIOS[k]}</td><td class="n">${money(pm[k])}</td></tr>`).join('')+`<tr class="tot"><td>Total</td><td class="n">${money(totOtros)}</td></tr>`:'<tr><td class="muted">Hoy no hubo ventas con tarjeta, QR ni transferencia.</td></tr>'}${cobOT?`<tr><td>Cobros de fiados<br><span class="small muted">${cobO.map(m=>esc(String(m.desc||'').replace(/^Cobro (fiado )?a /,''))+' '+(m.medio==='qr'?'QR':MEDIOS[m.medio])+' '+money(m.monto)).join(' · ')}</span></td><td class="n">+${money(cobOT)}</td></tr><tr class="tot"><td>Total con cobros</td><td class="n">${money(totOtros+cobOT)}</td></tr>`:''}${pm.cc?`<tr><td>Fiado</td><td class="n">${money(pm.cc)}</td></tr>`:''}</tbody></table></div></div>
+  </div></details>
+  <details class="box cjdet" style="margin-top:12px"><summary><b>Gastos del día</b> <span class="muted">· ${gl.length?gl.length+(gl.length===1?' gasto':' gastos')+' · '+money(gl.reduce((s,g)=>s+(+g.monto||0),0)):'ninguno'}</span></summary>
+  ${gl.length?`<div class="tw"><table><thead><tr><th>Hora</th><th>Gasto</th><th>Se pagó con</th><th class="n">Monto</th><th></th></tr></thead><tbody>${gl.map(g=>`<tr><td>${fhr(g.ts)}</td><td>${esc(g.descripcion)}</td><td>${g.medio==='caja'?'Efectivo de caja':g.medio==='transferencia'?'Transferencia':g.medio==='descuento'?'Descontado de su cuenta':'Otro medio'}</td><td class="n">${money(g.monto)}</td><td class="n"><div style="display:flex;gap:8px;justify-content:flex-end;align-items:center"><button class="btn sm" data-a="cjeditg" data-id="${g.id}" data-m="${dia.slice(0,7)}">Editar</button><button class="x" data-a="cjrmg" data-id="${g.id}" data-m="${dia.slice(0,7)}" aria-label="Borrar">×</button></div></td></tr>`).join('')}</tbody></table></div>`:'<div class="box muted">No se cargaron gastos en la caja este día.</div>'}</details>
   `;
 };
 
