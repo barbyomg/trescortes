@@ -390,7 +390,7 @@ h1{font-weight:600}
 #pkov .pkl{overflow:auto;margin-top:6px;flex:1}#pkov .pkl button{display:flex;justify-content:space-between;gap:10px;width:100%;padding:13px 6px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}#pkov .pkl button span{color:var(--muted);text-align:right}#pkov .pkl button.on{background:color-mix(in srgb,var(--acc2,#A3242B) 12%,transparent)}
 #pkov input{width:100%;margin:8px 0 2px}
 td .pkbtn{min-width:150px}
-.cjdet summary{cursor:pointer;list-style:none;padding:2px 0}.cjdet summary::-webkit-details-marker{display:none}.cjdet summary:after{content:' ▾';color:var(--muted)}.cjdet[open] summary:after{content:' ▴'}.cjdet[open] summary{margin-bottom:10px}.cjdet .cols{margin-top:0!important}
+.cajasimple{grid-template-columns:1fr 1fr!important}.cajasimple .cjv{grid-column:1/-1;border-right:0;border-bottom:1px solid var(--line)}.cjdet summary{cursor:pointer;list-style:none;padding:2px 0}.cjdet summary::-webkit-details-marker{display:none}.cjdet summary:after{content:' ▾';color:var(--muted)}.cjdet[open] summary:after{content:' ▴'}.cjdet[open] summary{margin-bottom:10px}.cjdet .cols{margin-top:0!important}
 </style>
 </head>
 <body>
@@ -873,10 +873,9 @@ VIEWS.caja=()=>{
   <div class="actions"><button class="btn" data-a="diatk">Ver tickets del día</button><input type="date" value="${dia}" data-c="cajadia" aria-label="Día" style="width:auto"></div></div>
   ${(()=>{const cr=cobrosRango(dia,dia),vc=Math.max(0,(r.ventas||0)-(pm.cc||0)),entE=ef,entO=totOtros,dif=ci&&ci.contado!=null?ciDif(ci):null;
    return `<div class="strip cajasimple">
-    <div><span class="sl">Vendido</span><span class="sv">${money(r.ventas)}</span><span class="ss">${r.n} ${r.n===1?'ticket':'tickets'}${pm.cc?' · al fiado '+money(pm.cc):''}</span></div>
-    <div><span class="sl">Entró a la caja</span><span class="sv">${money(entE+entO)}</span><span class="ss">efectivo ${money(entE)} · bancos ${money(entO)}</span></div>
-    <div><span class="sl">Efectivo en el cajón</span><span class="sv">${money(esp)}</span><span class="ss">${dif!=null?'contado '+money(ci.contado)+' · '+ciDifHtml(dif,ci):'lo que debería haber'}</span></div>
-    <div><span class="sl">Fiado sin cobrar</span><span class="sv">${money(pendDia)}</span><span class="ss">${pm.cc?'de '+money(pm.cc)+' fiado hoy':'hoy no se fió'}</span></div>
+    <div class="cjv"><span class="sl">Ventas</span><span class="sv">${money(r.ventas)}</span><span class="ss">${r.n} ${r.n===1?'ticket':'tickets'}${pm.cc?' · al fiado '+money(pm.cc):''}</span></div>
+    <div><span class="sl">Efectivo</span><span class="sv">${money(entE)}</span><span class="ss">en el cajón ${money(esp)}${dif!=null?' · '+ciDifHtml(dif,ci):''}</span></div>
+    <div><span class="sl">Bancos</span><span class="sv">${money(entO)}</span><span class="ss">débito, crédito, QR, MP y transferencia</span></div>
    </div>`})()}
   <details class="box cjdet" style="margin-top:12px"><summary><b>Detalle del efectivo y bancos</b></summary>
   <div class="cols" style="margin-top:18px">
