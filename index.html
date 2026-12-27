@@ -1682,6 +1682,9 @@ function rindeSemana(R,P){if(!R||!P||!R.foto||!P.foto)return null;const t0=P.ts,
   /* Lo que se tiró (mermas cargadas a mano, no las del recuento) */
   Object.values(S.mermas||{}).forEach(doc=>Object.values(doc.items||{}).forEach(m=>{if(m.recuento||!m.pid||!(+m.kg>0))return;const ts=+m.ts||new Date((m.fecha||'')+'T12:00:00').getTime();if(!(ts>t0&&ts<=t1))return;const A=cat(m.pid);if(!out[A]||!base(m.pid))return;out[A].tir+=+m.kg;C(A,m.pid).salio+=+m.kg}));
   [[P.foto,'habia'],[R.foto,'quedo']].forEach(([F,k])=>Object.entries(F).forEach(([pid,v])=>{const A=cat(pid);if(!out[A])return;out[A][k+'V']+=(+(v||[])[0]||0)*(+(v||[])[1]||0);if(!base(pid))return;const kg=+(v||[])[0]||0;out[A][k]+=kg;C(A,pid)[k]+=kg}));
+  /* Lo que estaba en el freezer en cada recuento también es mercadería que quedó */
+  [[P.ts,'habia'],[R.ts,'quedo']].forEach(([T,k])=>Object.values(S.freezer||{}).forEach(l=>{if(!l||!(+l.ts<=T))return;let kg=+l.kgIni||+l.kg||0;Object.values(l.movs||{}).forEach(m=>{if(+m.ts<=T)kg-=+m.kg||0});if(!(kg>0.001))return;
+    const A=cat(l.pid);if(!out[A])return;out[A][k+'V']+=kg*(+l.costo||0);out[A][k+'F']=(out[A][k+'F']||0)+kg;if(!base(l.pid))return;out[A][k]+=kg;C(A,l.pid)[k]+=kg}));
   /* Insumos de elaborados (pan rallado, huevo...) usados en la semana: se reparten por los kilos elaborados de cada animal */
   let insT=0;Object.values(S.mermas||{}).forEach(doc=>Object.values(doc.consumos||{}).forEach(c=>{if(c.recuento===R.id&&+c.cant>0)insT+=c.cant*(+c.costo||0)}));
   const kgE={};let kgET=0;Object.values(S.elaboraciones||{}).forEach(e=>{if(!(e.ts>t0&&e.ts<=t1)||elabPic(e))return;const A=cat(e.destino);const k=+e.kgFinal||0;kgET+=k;if(out[A])kgE[A]=(kgE[A]||0)+k});
@@ -1697,7 +1700,7 @@ function rindeHtml(rid){const L=recuentosList(),i=L.findIndex(r=>r.id===rid),R=L
      <div><span class="sl">+ Comprado</span><span class="sv">${fkg(K(o.util))}</span><span class="ss">útil según despiece, de ${fkg(K(o.comp))}${o.n?' ('+unidades(A,o.n)+')':''}</span></div>
      <div><span class="sl">− Vendido, elaborado${o.tir>0.05?' y tirado':''}</span><span class="sv">${fkg(K(o.vend+o.elab+o.tir))}</span><span class="ss">vendido ${fkg(K(o.vend))}${o.elab>0.05?' + '+(A==='Vacuno'?'a milanesas y hamburguesas':'a milanesas')+' '+fkg(K(o.elab)):''}${o.tir>0.05?' + se tiró '+fkg(K(o.tir)):''}</span></div>
      <div><span class="sl">= Debería quedar</span><span class="sv">${fkg(K(o.util+o.habia-o.vend-o.elab-o.tir))}</span><span class="ss">disponible ${fkg(K(o.util+o.habia))}</span></div></div>
-    <div class="strip" style="margin-top:8px"><div><span class="sl">Quedó en cámara</span><span class="sv">${fkg(K(o.quedo))}</span><span class="ss">pesado en el recuento ${fdc(R.fecha)} · ${money(o.quedoV)} al costo</span></div>
+    <div class="strip" style="margin-top:8px"><div><span class="sl">Quedó en cámara${o.quedoF>0.05?' y freezer':''}</span><span class="sv">${fkg(K(o.quedo))}</span><span class="ss">pesado en el recuento ${fdc(R.fecha)}${o.quedoF>0.05?' · '+fkg(K(o.quedoF))+' en el freezer':''} · ${money(o.quedoV)} al costo</span></div>
      <div><span class="sl">Diferencia</span><span class="sv ${o.dif>0?'neg-v':''}">${fkg(K(o.dif))}</span><span class="ss">${o.util+o.habia>0?pct(o.dif/(o.util+o.habia))+' de lo disponible · debería quedar − quedó':''}</span></div>
      <div><span class="sl">Rinde real</span><span class="sv ${mal?'neg-v':'pos-v'}">${o.rinde!=null?pct(o.rinde):'—'}</span><span class="ss">${o.rindeEst!=null?'el despiece usa '+pct(o.rindeEst):''}</span></div></div>
     <div class="strip" style="margin-top:8px"><div><span class="sl">Vendido</span><span class="sv">${money(o.vtaP)}</span><span class="ss">${A==='Vacuno'?'carne, milanesas y hamburguesas':'pollo y milanesas de pollo'}</span></div>
