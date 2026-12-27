@@ -537,6 +537,11 @@ function save(col,id,patch,merge=true){
   return dbRun(col+'/'+id,()=>merge&&prev?ref.update(patch):ref.set(next));
 }
 function replaceDoc(col,id,data){return save(col,id,data,false)}
+/* Borra una clave dentro de un documento en el servidor, sin pisar el resto (evita perder movimientos cargados desde otro equipo) */
+function delPath(col,id,path){const d=S[col]&&S[col][id];if(d){const n=clone(d);let o=n;for(let i=0;i<path.length-1;i++){o=o&&o[path[i]]}if(o)delete o[path[path.length-1]];S[col]={...S[col],[id]:n};scheduleRender()}
+  if(mode==='sb')return sbRun(sb.rpc('del_doc_path',{p_col:col,p_id:id,p_path:path}));
+  if(mode!=='db'){localSave();return Promise.resolve()}
+  return dbRun(col+'/'+id,()=>db.collection(col).doc(id).update({[path.join('.')]:firebase.firestore.FieldValue.delete()}))}
 function removeDoc(col,id){const o={...S[col]};delete o[id];S[col]=o;scheduleRender();
   if(mode==='sb')return sbRun(sb.from('docs').delete().eq('col',col).eq('id',id));
   if(mode!=='db'){localSave();return Promise.resolve()}
@@ -1665,7 +1670,7 @@ function semGrupos(rows,fila){const G={};rows.forEach(x=>{const g=semGrupo(x.p);
 const RINDE_A=['Vacuno','Pollo'];
 function rindeSemana(R,P){if(!R||!P||!R.foto||!P.foto)return null;const t0=P.ts,t1=R.ts,out={};
   const cat=pid=>(prod(pid)||{}).cat,base=pid=>{const p=prod(pid)||{};return !esMila(p)&&!esIns(p)&&!p.desde&&!p.desdeRef};
-  RINDE_A.forEach(A=>out[A]={comp:0,util:0,n:0,vend:0,elab:0,habia:0,quedo:0,c:{},compP:0,vtaP:0,habiaV:0,quedoV:0});
+  RINDE_A.forEach(A=>out[A]={comp:0,util:0,n:0,vend:0,elab:0,tir:0,habia:0,quedo:0,c:{},compP:0,vtaP:0,habiaV:0,quedoV:0});
   const C=(A,pid)=>{const o=out[A].c;return o[pid]||(o[pid]={habia:0,entro:0,salio:0,quedo:0})};
   Object.values(S.compras||{}).forEach(c=>{if(!(c.ts>t0&&c.ts<=t1))return;
     if(c.tipo==='media'){const A=anim(c);if(!out[A])return;out[A].compP+=+c.total||0;out[A].comp+=+c.kg||0;out[A].util+=+c.kgUtil||0;out[A].n+=(c.medias||[]).length||1;Object.entries(c.despiece||{}).forEach(([pid,x])=>{if(base(pid))C(A,pid).entro+=+x.kg||0});return}
@@ -1674,11 +1679,13 @@ function rindeSemana(R,P){if(!R||!P||!R.foto||!P.foto)return null;const t0=P.ts,
     Object.entries(pr).forEach(([pid,kg])=>{const A=cat(pid);if(!out[A]||!base(pid))return;out[A].vend+=+kg||0;C(A,pid).salio+=+kg||0})})});
   Object.values(S.elaboraciones||{}).forEach(e=>{if(!(e.ts>t0&&e.ts<=t1))return;const tp=elabPic(e)&&base(e.destino);(e.cortes||[]).forEach(x=>{const pr=x.partes&&typeof x.partes==='object'?x.partes:{[x.pid]:+x.kg||0};
     Object.entries(pr).forEach(([pid,kg])=>{const A=cat(pid);if(!out[A]||!base(pid))return;C(A,pid).salio+=+kg||0;if(tp&&cat(e.destino)===A)C(A,e.destino).entro+=+kg||0;else out[A].elab+=+kg||0})})});
+  /* Lo que se tiró (mermas cargadas a mano, no las del recuento) */
+  Object.values(S.mermas||{}).forEach(doc=>Object.values(doc.items||{}).forEach(m=>{if(m.recuento||!m.pid||!(+m.kg>0))return;const ts=+m.ts||new Date((m.fecha||'')+'T12:00:00').getTime();if(!(ts>t0&&ts<=t1))return;const A=cat(m.pid);if(!out[A]||!base(m.pid))return;out[A].tir+=+m.kg;C(A,m.pid).salio+=+m.kg}));
   [[P.foto,'habia'],[R.foto,'quedo']].forEach(([F,k])=>Object.entries(F).forEach(([pid,v])=>{const A=cat(pid);if(!out[A])return;out[A][k+'V']+=(+(v||[])[0]||0)*(+(v||[])[1]||0);if(!base(pid))return;const kg=+(v||[])[0]||0;out[A][k]+=kg;C(A,pid)[k]+=kg}));
   /* Insumos de elaborados (pan rallado, huevo...) usados en la semana: se reparten por los kilos elaborados de cada animal */
   let insT=0;Object.values(S.mermas||{}).forEach(doc=>Object.values(doc.consumos||{}).forEach(c=>{if(c.recuento===R.id&&+c.cant>0)insT+=c.cant*(+c.costo||0)}));
   const kgE={};let kgET=0;Object.values(S.elaboraciones||{}).forEach(e=>{if(!(e.ts>t0&&e.ts<=t1)||elabPic(e))return;const A=cat(e.destino);const k=+e.kgFinal||0;kgET+=k;if(out[A])kgE[A]=(kgE[A]||0)+k});
-  RINDE_A.forEach(A=>{const o=out[A];o.insP=kgET?insT*(kgE[A]||0)/kgET:0;o.costoSem=o.compP+o.habiaV-o.quedoV+o.insP;o.gan=o.vtaP-o.costoSem;o.salioMedias=o.vend+o.elab+o.quedo-o.habia;o.rinde=o.comp?o.salioMedias/o.comp:null;o.rindeEst=o.comp?o.util/o.comp:null;o.dif=o.util+o.habia-o.vend-o.elab-o.quedo;
+  RINDE_A.forEach(A=>{const o=out[A];o.insP=kgET?insT*(kgE[A]||0)/kgET:0;o.costoSem=o.compP+o.habiaV-o.quedoV+o.insP;o.gan=o.vtaP-o.costoSem;o.salioMedias=o.vend+o.elab+o.tir+o.quedo-o.habia;o.rinde=o.comp?o.salioMedias/o.comp:null;o.rindeEst=o.comp?o.util/o.comp:null;o.dif=o.util+o.habia-o.vend-o.elab-o.tir-o.quedo;
     o.alertas=Object.entries(o.c).map(([pid,x])=>{const esp=x.habia+x.entro-x.quedo,d=x.salio-esp;return {pid,nombre:(prod(pid)||{}).nombre||pid,esp,salio:x.salio,d,pc:esp>0?d/esp:null}}).filter(x=>Math.abs(x.d)>=Math.max(1.5,0.15*Math.max(x.esp,x.salio))).sort((a,b)=>Math.abs(b.d)-Math.abs(a.d))});
   return out}
 function rindeHtml(rid){const L=recuentosList(),i=L.findIndex(r=>r.id===rid),R=L[i],P=L[i+1];const W=rindeSemana(R,P);
@@ -1688,8 +1695,8 @@ function rindeHtml(rid){const L=recuentosList(),i=L.findIndex(r=>r.id===rid),R=L
     return `<div class="box" style="margin:10px 0"><div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px"><h3 style="margin:0">Rinde de la semana: ${nom}</h3><span class="small muted">El despiece se usa solo para costos y precios</span></div>
     <div class="strip" style="margin-top:10px"><div><span class="sl">Había de la semana anterior</span><span class="sv">${fkg(K(o.habia))}</span><span class="ss">recuento ${P?fdc(P.fecha):''}</span></div>
      <div><span class="sl">+ Comprado</span><span class="sv">${fkg(K(o.util))}</span><span class="ss">útil según despiece, de ${fkg(K(o.comp))}${o.n?' ('+unidades(A,o.n)+')':''}</span></div>
-     <div><span class="sl">− Vendido y elaborado</span><span class="sv">${fkg(K(o.vend+o.elab))}</span><span class="ss">vendido ${fkg(K(o.vend))}${o.elab>0.05?' + '+(A==='Vacuno'?'a milanesas y hamburguesas':'a milanesas')+' '+fkg(K(o.elab)):''}</span></div>
-     <div><span class="sl">= Debería quedar</span><span class="sv">${fkg(K(o.util+o.habia-o.vend-o.elab))}</span><span class="ss">disponible ${fkg(K(o.util+o.habia))}</span></div></div>
+     <div><span class="sl">− Vendido, elaborado${o.tir>0.05?' y tirado':''}</span><span class="sv">${fkg(K(o.vend+o.elab+o.tir))}</span><span class="ss">vendido ${fkg(K(o.vend))}${o.elab>0.05?' + '+(A==='Vacuno'?'a milanesas y hamburguesas':'a milanesas')+' '+fkg(K(o.elab)):''}${o.tir>0.05?' + se tiró '+fkg(K(o.tir)):''}</span></div>
+     <div><span class="sl">= Debería quedar</span><span class="sv">${fkg(K(o.util+o.habia-o.vend-o.elab-o.tir))}</span><span class="ss">disponible ${fkg(K(o.util+o.habia))}</span></div></div>
     <div class="strip" style="margin-top:8px"><div><span class="sl">Quedó en cámara</span><span class="sv">${fkg(K(o.quedo))}</span><span class="ss">pesado en el recuento ${fdc(R.fecha)} · ${money(o.quedoV)} al costo</span></div>
      <div><span class="sl">Diferencia</span><span class="sv ${o.dif>0?'neg-v':''}">${fkg(K(o.dif))}</span><span class="ss">${o.util+o.habia>0?pct(o.dif/(o.util+o.habia))+' de lo disponible · debería quedar − quedó':''}</span></div>
      <div><span class="sl">Rinde real</span><span class="sv ${mal?'neg-v':'pos-v'}">${o.rinde!=null?pct(o.rinde):'—'}</span><span class="ss">${o.rindeEst!=null?'el despiece usa '+pct(o.rindeEst):''}</span></div></div>
@@ -2369,8 +2376,8 @@ function revertirCompra(id){const c=S.compras[id];if(!c)return;
   const ent=c.tipo==='media'?Object.entries(c.despiece||{}).map(([pid,x])=>[pid,+x.kg,+x.costo]):(c.rows||[]).map(r=>[r.pid,+r.cant,+r.pu]);
   ent.forEach(([pid,cant,costo])=>{const p=S.productos[pid];if(!p||!(cant>0))return;const st=+p.stock||0,ns=st-cant;
     let nc=+p.costo||0;if(ns>0.001&&st>0&&nc){const v=(st*nc-cant*costo)/ns;if(v>0)nc=v}addStock(pid,-cant,{costo:Math.round(nc)})});
-  if(c.pago==='cc'){const pv=S.proveedores[c.proveedor];if(pv&&pv.movs&&pv.movs[id]){const d=clone(pv);delete d.movs[id];replaceDoc('proveedores',c.proveedor,d)}}
-  else{const cj=S.caja[c.fecha];if(cj&&cj.movs&&cj.movs[id]){const d=clone(cj);delete d.movs[id];replaceDoc('caja',c.fecha,d)}}}
+  if(c.pago==='cc'){const pv=S.proveedores[c.proveedor];if(pv&&pv.movs&&pv.movs[id])delPath('proveedores',c.proveedor,['movs',id])}
+  else{const cj=S.caja[c.fecha];if(cj&&cj.movs&&cj.movs[id])delPath('caja',c.fecha,['movs',id])}}
 function registrarPagoCompra(id,pago,provId,fecha,total,desc){
   if(pago==='cc')save('proveedores',provId,{movs:{[id]:{ts:Date.now(),fecha,tipo:'compra',monto:Math.round(total),desc}}});
   else save('caja',fecha,{fecha,movs:{[id]:{ts:Date.now(),tipo:'pago',monto:Math.round(total),desc:desc+' a '+provName(provId),medio:pago}}});
