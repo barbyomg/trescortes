@@ -283,6 +283,8 @@ let caja=LS.get('cfg',{nombre:'Caja 1',num:1,ptoVta:'',defFact:'no'});
 let cat=LS.get('catalog',{productos:{},config:{},clientes:{},ts:0});
 let ventas=LS.get('ventas',{});        // ventas de este equipo (últimos días)
 let outbox=LS.get('outbox',[]);         // ids sin enviar
+/* Reintentar ventas rechazadas por el redondeo de pagos divididos (ya corregido en el servidor) */
+try{Object.values(ventas).forEach(v=>{if(v&&v.sync==='err'&&/no suman el total/.test(v.err||'')){v.sync='pend';v.err='';if(outbox.indexOf(v.id)<0)outbox.push(v.id)}});LS.set('ventas',ventas);LS.set('outbox',outbox)}catch(e){}
 let cierres=LS.get('cierres',[]);
 let gastos=LS.get('gastos',{});        // gastos variables cargados en esta caja
 let aperturas=LS.get('aperturas',{});
@@ -715,7 +717,7 @@ const cobPmDe=mv=>{const o={};((mv&&mv.cobros)||[]).forEach(m=>{const k=m.medio|
 function cobrosBox(){cargarMovsCaja();const cobL=(mC&&mC.cobros)||[],cfBox='<div class="box"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div class="lbl" style="margin:0">Cobros de fiados del turno</div><button class="btn sm pri" data-a="cobrofiado">Cobrar fiado</button></div>'+(cobL.length?cobL.map(m=>'<div class="kv"><span>'+hhmm(m.ts)+' · '+esc(String(m.desc||'').replace(/^Cobro (fiado )?a /,''))+' <span class="small muted">'+esc(m.medio==='qr'?'QR':MEDIOS[m.medio]||m.medio)+'</span></span><b class="num">'+money(m.monto)+'</b></div>').join(''):'<p class="small muted" style="margin:6px 0 0">'+(mC?'Todavía no se cobró ningún fiado en este turno.':'Cargando…')+'</p>')+'</div>';return cfBox}
 function ventasHtml(){
   cargarOtras();const todas=serverOn();
-  const hoy=ymd(),base=ventasDelDia(hoy).concat(todas?otras.filter(v=>v.fecha===hoy):[]).sort((a,b)=>b.ts-a.ts),vs=base.filter(v=>!v.anulada);
+  const hoy=ymd(),base=ventasDelDia(hoy).concat(todas?otras.filter(v=>v.fecha===hoy):[]).concat(Object.values(ventas).filter(v=>v&&v.fecha!==hoy&&v.sync!=='ok')).sort((a,b)=>b.ts-a.ts),vs=base.filter(v=>!v.anulada&&(v.fecha||hoy)===hoy);
   const tot=vs.reduce((s,v)=>s+v.total,0),fac=vs.filter(v=>v.fiscal.estado==='ok').reduce((s,v)=>s+v.total,0);
   const lista=base.filter(v=>ui.filtro==='todas'||(ui.filtro==='pend'&&(v.sync!=='ok'||v.fiscal.estado==='pendiente'))||(ui.filtro==='fact'&&v.fiscal.estado==='ok')||(ui.filtro==='reg'&&v.factura==='no'));
   const cajasChips=serverOn()?'<div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button class="btn" data-a="votras">'+icon('sync',18)+'Actualizar</button></div>':'';
