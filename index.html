@@ -881,7 +881,7 @@ VIEWS.caja=()=>{
   <div class="actions"><button class="btn" data-a="diatk">Ver tickets del día</button>${(()=>{const n=Object.values(S.pedidos||{}).filter(p=>p.estado==='abierto').length;return `<button class="btn" data-a="go" data-v="pedidos">Pedidos${n?' ('+n+' sin cobrar)':''}</button>`})()}<input type="date" value="${dia}" data-c="cajadia" aria-label="Día" style="width:auto"></div></div>
   ${(()=>{const cr=cobrosRango(dia,dia),vc=Math.max(0,(r.ventas||0)-(pm.cc||0)),entE=ef,entO=totOtros,dif=ci&&ci.contado!=null?ciDif(ci):null;
    return `<div class="strip cajasimple">
-    <div class="cjv"><span class="sl">Ventas</span><span class="sv">${money(r.ventas)}</span><span class="ss">${r.n} ${r.n===1?'ticket':'tickets'}${pm.cc?' · al fiado '+money(pm.cc):''}</span></div>
+    <div class="cjv"><span class="sl">Ventas</span><span class="sv">${money(r.ventas)}</span><span class="ss">${r.n} ${r.n===1?'ticket':'tickets'}${pm.cc?' · al fiado '+money(pm.cc):''}${(()=>{const d=Object.values(((S.ventas||{})[dia]||{}).tickets||{}).filter(t=>!t.anulado).reduce((s,t)=>s+(+t.descuento||0),0);return d>0?' · precio hecho (descuentos) '+money(d):''})()}</span></div>
     <div><span class="sl">Efectivo</span><span class="sv">${money(entE)}</span><span class="ss">en el cajón ${money(esp)}${dif!=null?' · '+ciDifHtml(dif,ci):''}</span></div>
     <div><span class="sl">Bancos</span><span class="sv">${money(entO)}</span><span class="ss">débito, crédito, QR, MP y transferencia</span></div>
    </div>`})()}

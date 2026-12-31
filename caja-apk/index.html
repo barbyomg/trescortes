@@ -1,5 +1,5 @@
 <!doctype html>
-<!--caja-apk:20261230-0925-->
+<!--caja-apk:20261230-2120-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -497,6 +497,7 @@ function payload(v) {
     factura: v.factura,
     doc: v.doc || null,
     empleado: !!v.empleado,
+    descuento: v.descuento ? v.descuento - (v.redondeo || 0) : void 0,
     items: v.items.map((i) => {
       const o = { pid: i.pid, cant: i.cant, precio: i.precio };
       return i.imp && (o.importe = i.sub), o;
@@ -967,7 +968,7 @@ function mixTxt(t) {
   return ef && num(ef.monto) >= d ? "Vuelto <b>" + money(d) + "</b> del efectivo" : '<span class="neg">Sobran ' + money(d) + "</span>";
 }
 function vueltoTxt(t, p) {
-  return p > 0 ? p >= t ? "Vuelto <b>" + money(p - t) + "</b>" : "Faltan <b>" + money(t - p) + "</b>" : "";
+  return p > 0 ? p >= t ? "Vuelto <b>" + money(p - t) + "</b>" : t - p <= t * 0.3 ? "Hac\xE9s precio: descuento <b>" + money(t - p) + "</b>, se cobra " + money(p) : '<span class="neg">Faltan ' + money(t - p) + "</span>" : "";
 }
 function cuitOk(c) {
   if (c = String(c).replace(/\D/g, ""), c.length !== 11) return !1;
@@ -1027,6 +1028,17 @@ async function confirmar() {
     }
   }
   const red = t - tb, docEl = $("#doc"), doc = docEl ? docEl.value.replace(/\D/g, "") : "";
+  let desc = 0;
+  if (!ui.mix && medio === "efectivo") {
+    const pg = Math.round(num(ui.paga));
+    if (pg > 0 && pg < t) {
+      desc = t - pg;
+      if (desc > t * 0.3) {
+        toast("El descuento no puede pasar el 30% del ticket.");
+        return;
+      }
+    }
+  }
   if (ui.fact === "A" && !cuitOk(doc)) {
     toast("El CUIT no es v\xE1lido. Revisalo.");
     return;
@@ -1043,7 +1055,8 @@ async function confirmar() {
     ts,
     fecha: ymd(new Date(ts)),
     items: ui.cart.map((i) => ({ pid: i.pid, nombre: i.nombre, unidad: i.unidad, cat: i.cat, cant: r3(i.cant), precio: i.precio, sub: itemSub(i), imp: i.imp != null, oferta: !!i.oferta, escala: !!i.escala, combo: i.combo || void 0 })),
-    total: t,
+    total: t - desc,
+    descuento: desc || void 0,
     redondeo: red || void 0,
     medio,
     pagos: pagos || void 0,
@@ -1616,7 +1629,7 @@ function ticketJob(v) {
     j.logo() || j.text(c.nombre, { a: "c", b: 1, s: 2 }), c.direccion && j.text(c.direccion, { a: "c" }), j.hr(), j.lr("Ticket " + caja.num + "-" + pad(v.n, 6), fdc(v.fecha) + " " + hhmm(v.ts));
   return v.cliente && cat.clientes[v.cliente] && j.text("Cliente: " + cat.clientes[v.cliente].nombre), j.hr(), v.items.forEach((i) => {
     j.text(i.nombre + (i.combo ? " (combo)" : i.oferta ? " (oferta)" : i.escala ? " (x cantidad)" : ""), { b: 1 }), j.lr("  " + qty(i.cant, i.unidad) + " x " + money(i.precio), money(i.sub));
-  }), j.hr(), v.redondeo && j.lr("Redondeo", (v.redondeo > 0 ? "+" : "-") + money(Math.abs(v.redondeo))), j.lr("TOTAL", money(v.total), { b: 1, s: 2 }), v.pagos && v.pagos.length > 1 ? (j.text("Pago combinado:"), v.pagos.forEach((x) => j.lr("  " + MEDIOS[x.medio], money(x.monto)))) : j.lr("Pago: " + MEDIOS[v.medio], ""), fiscal ? (v.factura === "B" && (j.hr(), j.text("R\xE9gimen de Transparencia Fiscal al Consumidor (Ley 27.743)"), j.lr("IVA Contenido", money(ivaContenido(v))), j.lr("Otros Impuestos Nacionales Indirectos", money(0))), j.hr(), j.lr("CAE", String(f.cae)), j.lr("Vto. CAE", String(f.caeVto || "")), f.qr && j.qr(f.qr), j.text("Comprobante autorizado por ARCA", { a: "c" })) : (j.hr(), j.text(v.factura !== "no" ? "Factura pendiente de emisi\xF3n. Este ticket no es v\xE1lido como factura." : "Comprobante interno, no v\xE1lido como factura.", { a: "c" })), j.text("Gracias por su compra", { a: "c" }), j.feed(3), { lines: j.L, title: "Ticket " + v.n };
+  }), j.hr(), v.redondeo && j.lr("Redondeo", (v.redondeo > 0 ? "+" : "-") + money(Math.abs(v.redondeo))), v.descuento && j.lr("Descuento", "-" + money(v.descuento)), j.lr("TOTAL", money(v.total), { b: 1, s: 2 }), v.pagos && v.pagos.length > 1 ? (j.text("Pago combinado:"), v.pagos.forEach((x) => j.lr("  " + MEDIOS[x.medio], money(x.monto)))) : j.lr("Pago: " + MEDIOS[v.medio], ""), fiscal ? (v.factura === "B" && (j.hr(), j.text("R\xE9gimen de Transparencia Fiscal al Consumidor (Ley 27.743)"), j.lr("IVA Contenido", money(ivaContenido(v))), j.lr("Otros Impuestos Nacionales Indirectos", money(0))), j.hr(), j.lr("CAE", String(f.cae)), j.lr("Vto. CAE", String(f.caeVto || "")), f.qr && j.qr(f.qr), j.text("Comprobante autorizado por ARCA", { a: "c" })) : (j.hr(), j.text(v.factura !== "no" ? "Factura pendiente de emisi\xF3n. Este ticket no es v\xE1lido como factura." : "Comprobante interno, no v\xE1lido como factura.", { a: "c" })), j.text("Gracias por su compra", { a: "c" }), j.feed(3), { lines: j.L, title: "Ticket " + v.n };
 }
 function ncJob(v) {
   const c = cfg(), j = jb(), n = v.nc, cod = { A: "003", B: "008", C: "013" }, lg = j.logo();
