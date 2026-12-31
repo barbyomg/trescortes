@@ -635,7 +635,7 @@ function milasHtml(){const ps=prodList(),dests=ps.filter(esMila).concat(ps.filte
 function mixSum(){return (ui.mix||[]).reduce((s,x)=>s+num(x.monto),0)}
 function mixTxt(t){const d=Math.round(mixSum()-t);if(d<0)return '<span class="neg">Faltan '+money(-d)+'</span>';if(d===0)return '<span class="pos">Completo</span>';
   const ef=(ui.mix||[]).find(x=>x.medio==='efectivo');return ef&&num(ef.monto)>=d?'Vuelto <b>'+money(d)+'</b> del efectivo':'<span class="neg">Sobran '+money(d)+'</span>'}
-function vueltoTxt(t,p){return p>0?(p>=t?'Vuelto <b>'+money(p-t)+'</b>':(t-p<=t*0.3?'Hacés precio: descuento <b>'+money(t-p)+'</b>, se cobra '+money(p):'<span class="neg">Faltan '+money(t-p)+'</span>')):''}
+function vueltoTxt(t,p){return p>0?(p>=t?'Vuelto <b>'+money(p-t)+'</b>':(t-p<=t*0.3?'Descuento <b>'+money(t-p)+'</b>':'<span class="neg">Faltan '+money(t-p)+'</span>')):''}
 function cuitOk(c){c=String(c).replace(/\D/g,'');if(c.length!==11)return false;const m=[5,4,3,2,7,6,5,4,3,2];let s=0;for(let i=0;i<10;i++)s+=m[i]*(+c[i]);let v=11-s%11;if(v===11)v=0;if(v===10)v=9;return v===+c[10]}
 async function confirmar(){
   if(efDestino()){await chequearMatriz();if(!matrizAbierta()){toast('La Caja '+efDestino()+' no tiene el turno abierto.');render();return}}

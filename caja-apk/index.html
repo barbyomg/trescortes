@@ -1,5 +1,5 @@
 <!doctype html>
-<!--caja-apk:20261230-2120-->
+<!--caja-apk:20261230-2125-->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -968,7 +968,7 @@ function mixTxt(t) {
   return ef && num(ef.monto) >= d ? "Vuelto <b>" + money(d) + "</b> del efectivo" : '<span class="neg">Sobran ' + money(d) + "</span>";
 }
 function vueltoTxt(t, p) {
-  return p > 0 ? p >= t ? "Vuelto <b>" + money(p - t) + "</b>" : t - p <= t * 0.3 ? "Hac\xE9s precio: descuento <b>" + money(t - p) + "</b>, se cobra " + money(p) : '<span class="neg">Faltan ' + money(t - p) + "</span>" : "";
+  return p > 0 ? p >= t ? "Vuelto <b>" + money(p - t) + "</b>" : t - p <= t * 0.3 ? "Descuento <b>" + money(t - p) + "</b>" : '<span class="neg">Faltan ' + money(t - p) + "</span>" : "";
 }
 function cuitOk(c) {
   if (c = String(c).replace(/\D/g, ""), c.length !== 11) return !1;
